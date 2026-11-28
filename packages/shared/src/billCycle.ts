@@ -15,7 +15,7 @@ import {
   type CardForCycleBills,
   type CheckingPaymentLike,
 } from "./creditBill.js";
-import { isCreditAccount, isCreditCardBillPayment } from "./transactions.js";
+import { isCreditAccount, isCreditCardBillPayment, isInvestmentAccount } from "./transactions.js";
 
 /**
  * Ciclo da fatura: o mês é organizado em torno da fatura do cartão. As compras do
@@ -110,6 +110,12 @@ export interface BillCycleSummary {
   billTotal: number;
   /** Itens previstos que entram na fatura. */
   expectedCardItems: BillCycleScheduledItem[];
+  /**
+   * Só para ciclos pagos: quanto sobrou nas contas correntes no fim do ciclo (dia do
+   * pagamento da fatura). Reconstruído a partir do saldo de hoje, desfazendo o que entrou
+   * e saiu depois desse dia.
+   */
+  closingBank: BillCycleClosingBank | null;
   /** Só para ciclos ainda não pagos. */
   money: {
     startingBalance: number;
@@ -123,6 +129,19 @@ export interface BillCycleSummary {
     /** Ainda posso gastar no cartão (ou sobra depois de pagar, se já fechou). */
     leftover: number;
   } | null;
+}
+
+export interface BillCycleClosingBank {
+  /** Fim do ciclo (AAAA-MM-DD). */
+  date: string;
+  /** Saldo nas contas correntes no fim desse dia. */
+  balance: number;
+  /** Saldo hoje, de onde a conta parte. */
+  todayBalance: number;
+  /** Entradas depois do fim do ciclo até hoje (positivo). */
+  inflowsAfter: number;
+  /** Saídas depois do fim do ciclo até hoje (positivo). */
+  outflowsAfter: number;
 }
 
 export interface BillCyclesResult {
@@ -383,6 +402,39 @@ function cycleBase(input: BillCycleInput, month: string, checking: BillPaymentEv
   return { window, bills, expectedItems, billTotal, dueDate, paid, periodTo };
 }
 
+function paymentDateKey(date: Date | string): string {
+  return typeof date === "string" ? date.slice(0, 10) : date.toISOString().slice(0, 10);
+}
+
+/**
+ * Saldo das contas correntes no fim de `date`: o saldo de hoje menos o que entrou e mais
+ * o que saiu depois desse dia. Lançamentos com data futura ainda não estão no saldo.
+ *
+ * @example closingBankBalance(input, "2026-10-26") // { balance: 812.4, ... }
+ */
+export function closingBankBalance(
+  input: Pick<BillCycleInput, "today" | "bankBalance" | "checkingPayments">,
+  date: string,
+): BillCycleClosingBank | null {
+  if (date >= input.today) return null;
+  let inflowsAfter = 0;
+  let outflowsAfter = 0;
+  for (const tx of input.checkingPayments) {
+    if (isCreditAccount(tx.accountType) || isInvestmentAccount(tx.accountType)) continue;
+    const key = paymentDateKey(tx.date);
+    if (key <= date || key > input.today) continue;
+    if (tx.amount >= 0) inflowsAfter += tx.amount;
+    else outflowsAfter += -tx.amount;
+  }
+  return {
+    date,
+    balance: round(input.bankBalance - inflowsAfter + outflowsAfter),
+    todayBalance: round(input.bankBalance),
+    inflowsAfter: round(inflowsAfter),
+    outflowsAfter: round(outflowsAfter),
+  };
+}
+
 /** Monta os ciclos da fatura: alguns já pagos, o atual e os próximos, com a sobra encadeada. */
 export function buildBillCycles(input: BillCycleInput): BillCyclesResult | null {
   const primary = input.cards.find((c) => resolveStatementDays(c));
@@ -430,6 +482,7 @@ export function buildBillCycles(input: BillCycleInput): BillCyclesResult | null 
       bills: base.bills,
       billTotal: base.billTotal,
       expectedCardItems: base.expectedItems,
+      closingBank: base.paid ? closingBankBalance(input, periodTo) : null,
       money,
     });
   }

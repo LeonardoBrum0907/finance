@@ -225,7 +225,9 @@ export {
 export {
   billCycleKeyForPayment,
   buildBillCycles,
+  closingBankBalance,
   type BillCycleCardBill,
+  type BillCycleClosingBank,
   type BillCycleCardItem,
   type BillCycleInput,
   type BillCycleScheduledItem,

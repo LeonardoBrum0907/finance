@@ -58,6 +58,20 @@ function cyclePeriodLabel(cycle: BillCycleSummary): string {
 }
 
 type CycleMoney = NonNullable<BillCycleSummary["money"]>;
+type ClosingBank = NonNullable<BillCycleSummary["closingBank"]>;
+
+/** Sobra no fim de um ciclo pago, a partir do saldo de hoje. */
+function closingBankCalc(bank: ClosingBank): Calculation {
+  return {
+    title: `Sobrou na conta em ${formatShortDateKey(bank.date)}`,
+    lines: [
+      { label: "Saldo em conta hoje", amount: bank.todayBalance },
+      { label: `Entradas depois de ${formatShortDateKey(bank.date)}`, amount: bank.inflowsAfter, op: "-" },
+      { label: `Saídas depois de ${formatShortDateKey(bank.date)}`, amount: bank.outflowsAfter, op: "+" },
+    ],
+    result: bank.balance,
+  };
+}
 
 function billCalc(cycle: BillCycleSummary): Calculation {
   const onlyCard = cycle.bills.length === 1;
@@ -237,7 +251,30 @@ export function BillCycleCard({
         </div>
       </div>
 
-      <div className={`mt-4 grid gap-3 ${money ? "md:grid-cols-3" : "md:grid-cols-1"}`}>
+      <div
+        className={`mt-4 grid gap-3 ${money ? "md:grid-cols-3" : cycle.closingBank ? "md:grid-cols-2" : "md:grid-cols-1"}`}
+      >
+        {!money && cycle.closingBank && (
+          <div className={`rounded-xl border px-4 py-3 ${toneBorderClass(tone(cycle.closingBank.balance))}`}>
+            <div className="flex items-start justify-between gap-2">
+              <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Sobrou na conta
+              </p>
+              <PiggyBank className={`h-3.5 w-3.5 ${toneTextClass(tone(cycle.closingBank.balance))}`} />
+            </div>
+            <p
+              className={`font-display text-2xl font-bold tabular-nums ${toneTextClass(tone(cycle.closingBank.balance))}`}
+            >
+              <CalcValue calc={closingBankCalc(cycle.closingBank)} currencyCode={currencyCode}>
+                {fmt(cycle.closingBank.balance)}
+              </CalcValue>
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Saldo em {formatShortDateKey(cycle.closingBank.date)}, depois de pagar a fatura
+            </p>
+          </div>
+        )}
+
         {money && (
           <div className={`rounded-xl border px-4 py-3 ${toneBorderClass(tone(money.leftover))}`}>
             <div className="flex items-start justify-between gap-2">
