@@ -1,3 +1,4 @@
+import { markHouseholdInternalTransfers } from "./internalTransfers.js";
 import {
   aggregateHouseholdCycleSummary,
   buildNavigableCycles,
@@ -193,6 +194,8 @@ async function loadFinancialData(
       }
     }
   }
+
+  await markHouseholdInternalTransfers(userId, financialTransactions);
 
   return {
     accounts,

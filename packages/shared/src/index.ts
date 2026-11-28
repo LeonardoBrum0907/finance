@@ -34,6 +34,10 @@ export {
   isSamePersonTransfer,
   descriptionMatchesPersonName,
   isCreditCardBillPayment,
+  findInternalTransferIds,
+  markInternalTransfers,
+  INTERNAL_TRANSFER_CATEGORY,
+  type InternalTransferCandidate,
 } from "./transactions";
 export {
   COMMITMENT_STATUSES,
