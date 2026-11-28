@@ -1,4 +1,4 @@
-import { markInternalTransfers } from "@finance/shared";
+import { markInternalTransfers, markThirteenthSalaries } from "@finance/shared";
 import {
   aggregateHouseholdCycleSummary,
   buildNavigableCycles,
@@ -196,6 +196,7 @@ async function loadFinancialData(
   }
 
   markInternalTransfers(financialTransactions);
+  markThirteenthSalaries(financialTransactions);
 
   return {
     accounts,

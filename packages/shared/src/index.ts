@@ -1034,8 +1034,12 @@ export {
   type PublishedCardBill,
 } from "./cardBillFromCharges";
 export {
+  findThirteenthSalaryIndexes,
   isThirteenthSalary,
+  markThirteenthSalaries,
   resolveExpectedSalary,
+  THIRTEENTH_SALARY_CATEGORY,
+  type ThirteenthSalaryCandidate,
   type ExpectedSalary,
   type SalaryEntry,
 } from "./expectedSalary";

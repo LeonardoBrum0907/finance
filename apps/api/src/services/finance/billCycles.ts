@@ -1,4 +1,4 @@
-import { markInternalTransfers } from "@finance/shared";
+import { markInternalTransfers, markThirteenthSalaries } from "@finance/shared";
 import {
   buildBillCycles,
   countsTowardCashFlow,
@@ -112,6 +112,7 @@ export async function buildBillCyclesForUser(
   }
 
   markInternalTransfers(txs);
+  markThirteenthSalaries(txs);
 
   const cards = await loadCardsForCycleBills(creditAccounts, txs);
   if (cards.length === 0) return null;
