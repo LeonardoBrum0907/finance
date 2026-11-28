@@ -1,4 +1,4 @@
-import { markHouseholdInternalTransfers } from "./internalTransfers.js";
+import { markInternalTransfers } from "@finance/shared";
 import { prisma } from "../../prisma.js";
 import { effectiveTransactionCategory } from "../transactionCategory.js";
 import type { FinancialPerson, UserFinancialData } from "./types.js";
@@ -93,7 +93,7 @@ export async function loadUserFinancialData(
       }),
     ),
   };
-  await markHouseholdInternalTransfers(userId, flattenTransactions(data));
+  markInternalTransfers(flattenTransactions(data));
   return data;
 }
 

@@ -1,4 +1,4 @@
-import { markHouseholdInternalTransfers } from "../services/finance/internalTransfers.js";
+import { markInternalTransfers } from "@finance/shared";
 import type { FastifyInstance } from "fastify";
 import type { TransactionDTO, TransactionTypeFilter } from "@finance/shared";
 import {
@@ -225,9 +225,9 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       billDueDate: tx.billDueDate,
     }));
 
-    // Transferência entre contas da família não é renda nem gasto.
+    // Transferência entre contas da mesma pessoa não é renda nem gasto.
     const transferView = allDtos.map((dto) => ({ ...dto, date: new Date(dto.date) }));
-    await markHouseholdInternalTransfers(userId, transferView);
+    markInternalTransfers(transferView);
     transferView.forEach((view, i) => {
       allDtos[i]!.category = view.category;
     });

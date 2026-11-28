@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { classifyIncome } from "./payday.js";
 import { findInternalTransferIds, markInternalTransfers } from "./transactions.js";
 
-function tx(id: string, day: string, amount: number, accountId: string, description: string, category: string | null = null) {
+function tx(
+  id: string,
+  day: string,
+  amount: number,
+  accountId: string,
+  description: string,
+  personId = "p1",
+  category: string | null = null,
+) {
   return {
     id,
     date: new Date(`${day}T12:00:00-03:00`),
@@ -12,11 +20,12 @@ function tx(id: string, day: string, amount: number, accountId: string, descript
     accountType: "BANK",
     category,
     description,
+    personId,
   };
 }
 
 describe("findInternalTransferIds", () => {
-  it("pairs an outflow and an inflow of the same value between own accounts", () => {
+  it("pairs an outflow and an inflow of the same value between accounts of the same person", () => {
     const ids = findInternalTransferIds([
       tx("out", "2026-11-26", -300, "itau", "PIX ENVIADO"),
       tx("in", "2026-11-26", 300, "nubank", "Transferência recebida"),
@@ -25,9 +34,17 @@ describe("findInternalTransferIds", () => {
     assert.deepEqual([...ids].sort(), ["in", "out"]);
   });
 
+  it("keeps transfers to another person of the family", () => {
+    const ids = findInternalTransferIds([
+      tx("out", "2026-11-26", -300, "itau", "PIX ENVIADO", "p1"),
+      tx("in", "2026-11-26", 300, "nubank-p2", "PIX RECEBIDO", "p2"),
+    ]);
+    assert.equal(ids.size, 0);
+  });
+
   it("does not pair the salary with an unrelated outflow", () => {
     const ids = findInternalTransferIds([
-      tx("sal", "2026-11-25", 1000, "itau", "SALARIO", "Salário"),
+      tx("sal", "2026-11-25", 1000, "itau", "SALARIO", "p1", "Salário"),
       tx("out", "2026-11-25", -1000, "nubank", "PIX ENVIADO"),
     ]);
     assert.equal(ids.size, 0);
@@ -39,17 +56,6 @@ describe("findInternalTransferIds", () => {
       tx("in", "2026-11-26", 50, "itau", "PIX RECEBIDO"),
     ]);
     assert.equal(ids.size, 0);
-  });
-
-  it("recognizes a transfer from a family member by name", () => {
-    const ids = findInternalTransferIds(
-      [
-        tx("fam", "2026-11-26", 200, "itau", "PIX RECEBIDO MARIA SOUZA"),
-        tx("third", "2026-11-26", 200, "itau", "PIX RECEBIDO CLEONICE LIMA"),
-      ],
-      ["Maria Souza Teste", "Leo"],
-    );
-    assert.deepEqual([...ids], ["fam"]);
   });
 });
 
