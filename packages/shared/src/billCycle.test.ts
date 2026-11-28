@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { billCycleKeyForPayment, buildBillCycles, type BillCycleInput } from "./billCycle.js";
+import { billCycleKeyForPayment, buildBillCycles, closingBankBalance, type BillCycleInput } from "./billCycle.js";
 
 function input(overrides: Partial<BillCycleInput> = {}): BillCycleInput {
   return {
@@ -143,3 +143,37 @@ describe("buildBillCycles", () => {
   });
 });
 
+
+describe("sobra em conta dos ciclos pagos", () => {
+  const movements = {
+    checkingPayments: [
+      { date: "2026-10-28", amount: -2000, category: "Pagamento de fatura", accountType: "BANK" },
+      { date: "2026-10-30", amount: -120, accountType: "BANK" },
+      { date: "2026-11-05", amount: 80, accountType: "BANK" },
+      { date: "2026-11-10", amount: -60, accountType: "BANK" },
+      // Fora da conta: cartão, investimento e lançamento futuro.
+      { date: "2026-11-02", amount: 999, accountType: "CREDIT" },
+      { date: "2026-11-03", amount: -999, accountType: "INVESTMENT" },
+      { date: "2026-11-25", amount: 3000, accountType: "BANK" },
+    ],
+  };
+
+  it("desfaz o que entrou e saiu depois do fim do ciclo", () => {
+    const bank = closingBankBalance({ today: "2026-11-17", bankBalance: 500, ...movements }, "2026-10-28");
+    assert.deepEqual(bank, {
+      date: "2026-10-28",
+      balance: 600,
+      todayBalance: 500,
+      inflowsAfter: 80,
+      outflowsAfter: 180,
+    });
+  });
+
+  it("aparece só nos ciclos pagos", () => {
+    const result = buildBillCycles(input(movements))!;
+    const october = result.cycles.find((c) => c.cycleKey === "2026-10")!;
+    assert.equal(october.closingBank?.date, october.periodTo);
+    assert.equal(october.closingBank?.balance, 600);
+    assert.equal(result.cycles.find((c) => c.cycleKey === "2026-11")!.closingBank, null);
+  });
+});

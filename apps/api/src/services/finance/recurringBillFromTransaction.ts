@@ -7,7 +7,7 @@ import {
 import { prisma } from "../../prisma.js";
 import { effectiveTransactionCategory } from "../transactionCategory.js";
 import { syncFromRecurringBill } from "./managedAccounts.js";
-import { ensureFutureOccurrences } from "./recurringBills.js";
+import { ensureFutureOccurrences, reopenSkippedFutureOccurrences } from "./recurringBills.js";
 
 /**
  * "Tornar conta fixa" no detalhe da transação (pedido do Léo em 24/11/2026): a pessoa
@@ -90,6 +90,7 @@ async function upsertManualBill(
   });
   if (existing) {
     await prisma.recurringBill.update({ where: { id: existing.id }, data: billData });
+    if (existing.status !== "active") await reopenSkippedFutureOccurrences(existing.id);
     return existing.id;
   }
   const created = await prisma.recurringBill.create({

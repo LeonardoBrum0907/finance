@@ -225,7 +225,9 @@ export {
 export {
   billCycleKeyForPayment,
   buildBillCycles,
+  closingBankBalance,
   type BillCycleCardBill,
+  type BillCycleClosingBank,
   type BillCycleCardItem,
   type BillCycleInput,
   type BillCycleScheduledItem,
@@ -1034,8 +1036,12 @@ export {
   type PublishedCardBill,
 } from "./cardBillFromCharges";
 export {
+  findThirteenthSalaryIndexes,
   isThirteenthSalary,
+  markThirteenthSalaries,
   resolveExpectedSalary,
+  THIRTEENTH_SALARY_CATEGORY,
+  type ThirteenthSalaryCandidate,
   type ExpectedSalary,
   type SalaryEntry,
 } from "./expectedSalary";

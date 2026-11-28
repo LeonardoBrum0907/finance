@@ -1,4 +1,4 @@
-import { markInternalTransfers } from "@finance/shared";
+import { markInternalTransfers, markThirteenthSalaries } from "@finance/shared";
 import { prisma } from "../../prisma.js";
 import { effectiveTransactionCategory } from "../transactionCategory.js";
 import type { FinancialPerson, UserFinancialData } from "./types.js";
@@ -94,6 +94,7 @@ export async function loadUserFinancialData(
     ),
   };
   markInternalTransfers(flattenTransactions(data));
+  markThirteenthSalaries(flattenTransactions(data));
   return data;
 }
 

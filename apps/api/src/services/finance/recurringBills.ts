@@ -241,6 +241,37 @@ export async function ensureFutureOccurrences(
       skipDuplicates: true,
     });
   }
+
+  // Mês futuro ainda sem cobrança segue o valor esperado atual (a Disney ficava no preço antigo).
+  await prisma.recurringBillOccurrence.updateMany({
+    where: {
+      billId,
+      status: "pending",
+      transactionId: null,
+      dueDate: { gte: new Date(`${today}T00:00:00.000Z`) },
+      amount: { not: bill.expectedAmount },
+    },
+    data: { amount: bill.expectedAmount },
+  });
+}
+
+/**
+ * Quando a conta sai de "ativa", os meses pendentes viram "pulados"
+ * ({@link applyBillStatus}). Ao voltar a ser ativa, os meses futuros ainda sem cobrança
+ * voltam a ser previstos; sem isso {@link ensureFutureOccurrences} não os recria, porque
+ * o mês já existe, e a conta ficava ativa sem entrar na fatura prevista.
+ */
+export async function reopenSkippedFutureOccurrences(billId: string): Promise<void> {
+  const today = todayDateKeyInTimeZone();
+  await prisma.recurringBillOccurrence.updateMany({
+    where: {
+      billId,
+      status: "skipped",
+      transactionId: null,
+      dueDate: { gte: new Date(`${today}T00:00:00.000Z`) },
+    },
+    data: { status: "pending" },
+  });
 }
 
 async function applyBillStatus(
@@ -467,6 +498,7 @@ export async function detectRecurringBills(
           ...(existing.status === "inactive" ? { status: "active" } : {}),
         },
       });
+      if (existing.status === "inactive") await reopenSkippedFutureOccurrences(existing.id);
 
       for (const tx of lastTxPerCycle(candidate.transactions)) {
         const cycleKey = monthCycleKey(toDateKey(new Date(tx.date)));
@@ -728,6 +760,7 @@ export async function updateRecurringBill(
   });
 
   if (updated.status === "active") {
+    if (existing.status !== "active") await reopenSkippedFutureOccurrences(updated.id);
     await ensureFutureOccurrences(updated.id);
   }
 

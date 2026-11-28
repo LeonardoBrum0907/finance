@@ -1,4 +1,4 @@
-import { markInternalTransfers } from "@finance/shared";
+import { markInternalTransfers, markThirteenthSalaries } from "@finance/shared";
 import type { FastifyInstance } from "fastify";
 import { accountNetWorthContribution, getRecentPaydayCycles, parseIntervalRef, getPaydayCycleRange, getPaydayCycleRangeByKey, paydayCyclesToDateRange, isInvestmentAccount, isPaydayDayConfigured, toBillPaymentDates } from "@finance/shared";
 import { prisma } from "../prisma.js";
@@ -267,6 +267,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
     }
 
     markInternalTransfers(financialTransactions);
+    markThirteenthSalaries(financialTransactions);
 
     // Regra do ciclo: compra no cartão conta no ciclo em que a fatura dela vence.
     const creditCards = await loadCardsForUser(userId, personId, financialTransactions);
