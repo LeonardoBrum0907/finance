@@ -34,6 +34,10 @@ export {
   isSamePersonTransfer,
   descriptionMatchesPersonName,
   isCreditCardBillPayment,
+  findInternalTransferIds,
+  markInternalTransfers,
+  INTERNAL_TRANSFER_CATEGORY,
+  type InternalTransferCandidate,
 } from "./transactions";
 export {
   COMMITMENT_STATUSES,
@@ -1030,6 +1034,7 @@ export {
   type PublishedCardBill,
 } from "./cardBillFromCharges";
 export {
+  isThirteenthSalary,
   resolveExpectedSalary,
   type ExpectedSalary,
   type SalaryEntry,

@@ -186,3 +186,88 @@ export function countsTowardCashFlow(
 
   return true;
 }
+
+/** Categoria usada para marcar transferência entre contas da mesma pessoa. */
+export const INTERNAL_TRANSFER_CATEGORY = "Transferência mesma titularidade";
+
+export interface InternalTransferCandidate {
+  id: string;
+  date: Date;
+  amount: number;
+  accountId: string;
+  accountType: string | null | undefined;
+  category: string | null | undefined;
+  description?: string | null;
+  /** Dona da conta: só pareia lançamentos entre contas da mesma pessoa. */
+  personId: string;
+}
+
+const TRANSFER_LIKE_MARKERS = ["transf", "pix", "ted", "doc ", "mesma titularidade"] as const;
+const SALARY_CATEGORIES = ["Salário", "Salary"] as const;
+/** Até quantos dias a saída e a entrada podem estar uma da outra. */
+const INTERNAL_TRANSFER_MATCH_DAYS = 1;
+
+function looksLikeTransfer(tx: InternalTransferCandidate): boolean {
+  if (tx.category && /^(transfer|transferência)/i.test(tx.category)) return true;
+  const text = ` ${(tx.description ?? "").toLowerCase()} `;
+  return TRANSFER_LIKE_MARKERS.some((marker) => text.includes(marker));
+}
+
+function canPair(tx: InternalTransferCandidate): boolean {
+  if (tx.amount === 0 || isCreditAccount(tx.accountType) || isInvestmentAccount(tx.accountType)) {
+    return false;
+  }
+  if (tx.category && SALARY_CATEGORIES.some((c) => tx.category === c)) return false;
+  if (isSamePersonTransfer(tx.category, null, null)) return false;
+  if (isCreditCardBillPayment(tx.category, tx.description)) return false;
+  if (isPixOnCreditLeg(tx.description)) return false;
+  return true;
+}
+
+/**
+ * Transferências entre contas da mesma pessoa (ex.: Itaú → Nubank do Léo) que o
+ * banco não marcou como "mesma titularidade" nem com o nome dela na descrição:
+ * a saída de uma conta e a entrada do mesmo valor em outra conta da mesma pessoa,
+ * no mesmo dia (ou no seguinte), quando pelo menos um lado parece transferência.
+ * Transferência para outra pessoa, mesmo da família, continua contando.
+ */
+export function findInternalTransferIds(txs: InternalTransferCandidate[]): Set<string> {
+  const ids = new Set<string>();
+  const outflows = txs.filter((tx) => canPair(tx) && tx.amount < 0);
+  const inflows = txs.filter((tx) => canPair(tx) && tx.amount > 0);
+  const used = new Set<string>();
+  for (const out of outflows) {
+    const match = inflows.find(
+      (inc) =>
+        !used.has(inc.id) &&
+        inc.personId === out.personId &&
+        inc.accountId !== out.accountId &&
+        Math.abs(inc.amount + out.amount) < 0.005 &&
+        Math.abs(diffDateKeys(toDayKey(out.date), toDayKey(inc.date))) <= INTERNAL_TRANSFER_MATCH_DAYS &&
+        (looksLikeTransfer(out) || looksLikeTransfer(inc)),
+    );
+    if (match) {
+      used.add(match.id);
+      ids.add(out.id);
+      ids.add(match.id);
+    }
+  }
+  return ids;
+}
+
+/** Marca as transferências entre contas da mesma pessoa com {@link INTERNAL_TRANSFER_CATEGORY} (altera os objetos). */
+export function markInternalTransfers<T extends InternalTransferCandidate>(txs: T[]): T[] {
+  const ids = findInternalTransferIds(txs);
+  for (const tx of txs) {
+    if (ids.has(tx.id)) tx.category = INTERNAL_TRANSFER_CATEGORY;
+  }
+  return txs;
+}
+
+function toDayKey(date: Date): string {
+  return date.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+}
+
+function diffDateKeys(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+}

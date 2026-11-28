@@ -1,3 +1,4 @@
+import { markInternalTransfers } from "@finance/shared";
 import { prisma } from "../../prisma.js";
 import { effectiveTransactionCategory } from "../transactionCategory.js";
 import type { FinancialPerson, UserFinancialData } from "./types.js";
@@ -56,7 +57,7 @@ export async function loadUserFinancialData(
     },
   });
 
-  return {
+  const data: UserFinancialData = {
     people: people.map(
       (person): FinancialPerson => ({
         id: person.id,
@@ -92,6 +93,8 @@ export async function loadUserFinancialData(
       }),
     ),
   };
+  markInternalTransfers(flattenTransactions(data));
+  return data;
 }
 
 /** Retorna todas as transações achatadas a partir dos dados carregados. */

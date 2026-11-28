@@ -1,3 +1,4 @@
+import { markInternalTransfers } from "@finance/shared";
 import type { FastifyInstance } from "fastify";
 import type { TransactionDTO, TransactionTypeFilter } from "@finance/shared";
 import {
@@ -223,6 +224,13 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
       ...toTransactionDtoFields(tx),
       billDueDate: tx.billDueDate,
     }));
+
+    // Transferência entre contas da mesma pessoa não é renda nem gasto.
+    const transferView = allDtos.map((dto) => ({ ...dto, date: new Date(dto.date) }));
+    markInternalTransfers(transferView);
+    transferView.forEach((view, i) => {
+      allDtos[i]!.category = view.category;
+    });
 
     const summaryMap = await loadCommitmentSummariesForTransactions(
       request.user!.sub,

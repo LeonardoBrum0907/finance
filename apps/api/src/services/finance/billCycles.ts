@@ -1,3 +1,4 @@
+import { markInternalTransfers } from "@finance/shared";
 import {
   buildBillCycles,
   countsTowardCashFlow,
@@ -33,7 +34,11 @@ function salaryEntries(txs: FinancialTransaction[]): SalaryEntry[] {
         !isTransactionOutflow(tx.amount, tx.accountType) &&
         tx.category === SALARY_CATEGORY,
     )
-    .map((tx) => ({ date: toLocalDateKey(tx.date), amount: Math.abs(tx.amount) }));
+    .map((tx) => ({
+      date: toLocalDateKey(tx.date),
+      amount: Math.abs(tx.amount),
+      description: tx.description,
+    }));
 }
 
 /** Faturas que a pessoa marcou como pagas nos cartões do painel. */
@@ -105,6 +110,8 @@ export async function buildBillCyclesForUser(
       }
     }
   }
+
+  markInternalTransfers(txs);
 
   const cards = await loadCardsForCycleBills(creditAccounts, txs);
   if (cards.length === 0) return null;

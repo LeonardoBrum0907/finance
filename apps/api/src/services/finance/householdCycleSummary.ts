@@ -1,3 +1,4 @@
+import { markInternalTransfers } from "@finance/shared";
 import {
   aggregateHouseholdCycleSummary,
   buildNavigableCycles,
@@ -193,6 +194,8 @@ async function loadFinancialData(
       }
     }
   }
+
+  markInternalTransfers(financialTransactions);
 
   return {
     accounts,
