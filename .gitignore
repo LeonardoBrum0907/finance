@@ -13,3 +13,6 @@ apps/api/prisma/*.db
 .pnpm-store/
 *.tsbuildinfo
 graphify-out/
+
+# Configuração local do Obsidian (o cofre é a pasta docs/)
+docs/.obsidian/
