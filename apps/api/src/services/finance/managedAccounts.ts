@@ -80,6 +80,8 @@ function serializeManagedAccount(row: ManagedAccountWithRelations): ManagedAccou
     firstChargeDate: row.firstChargeDate?.toISOString() ?? null,
     nickname: row.nickname,
     billKind: (row.billKind as RecurringBillKind | null) ?? null,
+    amountEditedByUser: row.amountEditedByUser,
+    dayEditedByUser: row.dayEditedByUser,
     completedAt: row.completedAt?.toISOString() ?? null,
     paidCount,
     pendingCount,
@@ -257,6 +259,8 @@ export async function syncFromRecurringBill(billId: string): Promise<void> {
     firstChargeDate: bill.firstChargeDate,
     nickname: bill.nickname,
     billKind: bill.billKind,
+    amountEditedByUser: bill.amountEditedByUser,
+    dayEditedByUser: bill.dayEditedByUser,
     legacyRecurringBillId: bill.id,
   };
 

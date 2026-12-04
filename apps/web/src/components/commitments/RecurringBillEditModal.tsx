@@ -139,6 +139,27 @@ export function RecurringBillEditModal({
           </Field>
         </div>
 
+        {(bill.amountEditedByUser || bill.dayEditedByUser) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-app-border bg-app-bg/60 px-3 py-2 text-xs text-muted-foreground">
+            <span>
+              {bill.amountEditedByUser && bill.dayEditedByUser
+                ? "Valor e dia editados por você."
+                : bill.amountEditedByUser
+                  ? "Valor editado por você."
+                  : "Dia editado por você."}{" "}
+              Atualizar do extrato não muda mais.
+            </span>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(bill.id, { followStatement: true })}
+              className="cursor-pointer font-semibold text-brand hover:underline disabled:opacity-60"
+            >
+              Voltar a seguir o extrato
+            </button>
+          </div>
+        )}
+
         <Field label="Categoria">
           <select
             value={category}

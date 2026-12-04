@@ -251,6 +251,9 @@ model RecurringBill {
   nickname           String?
   /// "subscription" (assinatura, dá para cortar) ou "essential" (conta essencial).
   billKind           String?
+  /// Valor e dia editados pelo usuário: a sincronização com o extrato não sobrescreve.
+  amountEditedByUser Boolean   @default(false)
+  dayEditedByUser    Boolean   @default(false)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -314,6 +317,8 @@ model ManagedAccount {
   firstChargeDate          DateTime?
   nickname                 String?
   billKind                 String?
+  amountEditedByUser       Boolean   @default(false)
+  dayEditedByUser          Boolean   @default(false)
   completedAt              DateTime?
   legacyRecurringBillId    String?   @unique
   legacyCommitmentId       String?   @unique

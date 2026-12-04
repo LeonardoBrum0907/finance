@@ -2,6 +2,7 @@ import {
   cleanMerchantTitle,
   isTransactionOutflow,
   normalizeBillSignature,
+  statementBillUpdate,
   type TransactionRecurringBillDTO,
 } from "@finance/shared";
 import { prisma } from "../../prisma.js";
@@ -82,9 +83,8 @@ async function upsertManualBill(
   signature: string,
   expectedAmount: number,
 ): Promise<string> {
+  const detected = { expectedAmount, dayOfMonth: tx.date.getUTCDate() };
   const billData = {
-    expectedAmount,
-    dayOfMonth: tx.date.getUTCDate(),
     lastOccurrenceDate: tx.date,
     status: "active",
     source: "manual",
@@ -95,7 +95,12 @@ async function upsertManualBill(
   if (existing) {
     await prisma.recurringBill.update({
       where: { id: existing.id },
-      data: { ...billData, firstChargeDate: earliestChargeDate(existing.firstChargeDate, [tx.date]) },
+      data: {
+        ...billData,
+        // Valor e dia editados pelo Léo valem sobre a transação.
+        ...statementBillUpdate(existing, detected),
+        firstChargeDate: earliestChargeDate(existing.firstChargeDate, [tx.date]),
+      },
     });
     if (existing.status !== "active") await reopenSkippedFutureOccurrences(existing.id);
     return existing.id;
@@ -103,6 +108,7 @@ async function upsertManualBill(
   const created = await prisma.recurringBill.create({
     data: {
       ...billData,
+      ...detected,
       firstChargeDate: tx.date,
       userId,
       personId: tx.account.connection.personId,

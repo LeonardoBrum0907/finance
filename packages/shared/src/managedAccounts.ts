@@ -90,6 +90,10 @@ export interface ManagedAccountDTO {
   nickname: string | null;
   /** Conta fixa: assinatura ou essencial. */
   billKind: RecurringBillKind | null;
+  /** Conta fixa: valor editado pelo usuário (o extrato não muda mais). */
+  amountEditedByUser: boolean;
+  /** Conta fixa: dia editado pelo usuário (o extrato não muda mais). */
+  dayEditedByUser: boolean;
   completedAt: string | null;
   paidCount: number;
   pendingCount: number;
@@ -367,6 +371,8 @@ export function managedAccountToRecurringBillDTO(
     firstChargeDate: account.firstChargeDate,
     nickname: account.nickname,
     billKind: account.billKind,
+    amountEditedByUser: account.amountEditedByUser,
+    dayEditedByUser: account.dayEditedByUser,
     nextDueDate: null,
     currentCycleStatus: currentOccurrence?.status ?? null,
     pendingCount: account.pendingCount,

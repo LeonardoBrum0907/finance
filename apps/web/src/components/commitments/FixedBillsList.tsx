@@ -427,7 +427,18 @@ function BillDetail({
           )}
         </Fact>
         <Fact label="Tipo">{kind ?? "Não definido"}</Fact>
-        <Fact label="Vencimento">{account.dayOfMonth ? `Todo dia ${account.dayOfMonth}` : "Sem data"}</Fact>
+        <Fact label="Vencimento">
+          {account.dayOfMonth ? `Todo dia ${account.dayOfMonth}` : "Sem data"}
+          {(account.amountEditedByUser || account.dayEditedByUser) && (
+            <span className="block text-xs font-normal text-muted-foreground">
+              {account.amountEditedByUser && account.dayEditedByUser
+                ? "Valor e dia editados por você"
+                : account.amountEditedByUser
+                  ? "Valor editado por você"
+                  : "Dia editado por você"}
+            </span>
+          )}
+        </Fact>
 
         <div className="col-span-2 flex flex-wrap items-center gap-2 pt-1">
           {last?.transactionId && (

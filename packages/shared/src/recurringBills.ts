@@ -63,6 +63,10 @@ export interface RecurringBillDTO {
   /** Nome amigável; sem ele, vale o título. */
   nickname: string | null;
   billKind: RecurringBillKind | null;
+  /** Valor editado pelo usuário: a sincronização com o extrato não muda mais. */
+  amountEditedByUser: boolean;
+  /** Dia de vencimento editado pelo usuário: a sincronização não muda mais. */
+  dayEditedByUser: boolean;
   nextDueDate: string | null;
   currentCycleStatus: OccurrenceStatus | null;
   pendingCount: number;
@@ -70,6 +74,55 @@ export interface RecurringBillDTO {
   occurrences: RecurringBillOccurrenceDTO[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RecurringBillManualFields {
+  expectedAmount: number;
+  dayOfMonth: number;
+  amountEditedByUser: boolean;
+  dayEditedByUser: boolean;
+}
+
+/**
+ * O que a sincronização com o extrato (detecção, conciliação, "Tornar conta fixa") pode
+ * gravar no valor e no dia. Decisão do Léo em 04/12/2026: depois que ele edita um desses
+ * campos, a edição vale sobre o extrato.
+ *
+ * @example statementBillUpdate({ expectedAmount: 50, dayOfMonth: 10, amountEditedByUser: true, dayEditedByUser: false }, { expectedAmount: 55.9, dayOfMonth: 6 }) // { dayOfMonth: 6 }
+ */
+export function statementBillUpdate(
+  bill: Pick<RecurringBillManualFields, "amountEditedByUser" | "dayEditedByUser">,
+  detected: { expectedAmount?: number; dayOfMonth?: number },
+): { expectedAmount?: number; dayOfMonth?: number } {
+  const update: { expectedAmount?: number; dayOfMonth?: number } = {};
+  if (detected.expectedAmount !== undefined && !bill.amountEditedByUser) {
+    update.expectedAmount = detected.expectedAmount;
+  }
+  if (detected.dayOfMonth !== undefined && !bill.dayEditedByUser) {
+    update.dayOfMonth = detected.dayOfMonth;
+  }
+  return update;
+}
+
+/**
+ * Marcas de edição manual depois de salvar o "Editar". O modal manda valor e dia sempre,
+ * então só conta como edição o que mudou de fato. "Seguir o extrato" desfaz as duas.
+ *
+ * @example manualEditFlags({ expectedAmount: 50, dayOfMonth: 10, amountEditedByUser: false, dayEditedByUser: false }, { expectedAmount: 50, dayOfMonth: 12 }) // { dayEditedByUser: true }
+ */
+export function manualEditFlags(
+  bill: RecurringBillManualFields,
+  data: Pick<UpdateRecurringBillInput, "expectedAmount" | "dayOfMonth" | "followStatement">,
+): { amountEditedByUser?: boolean; dayEditedByUser?: boolean } {
+  if (data.followStatement) return { amountEditedByUser: false, dayEditedByUser: false };
+  const flags: { amountEditedByUser?: boolean; dayEditedByUser?: boolean } = {};
+  if (data.expectedAmount !== undefined && Math.abs(data.expectedAmount - bill.expectedAmount) >= 0.005) {
+    flags.amountEditedByUser = true;
+  }
+  if (data.dayOfMonth !== undefined && data.dayOfMonth !== bill.dayOfMonth) {
+    flags.dayEditedByUser = true;
+  }
+  return flags;
 }
 
 export interface DetectRecurringBillsResponse {
@@ -93,6 +146,8 @@ export const updateRecurringBillSchema = z.object({
   status: z.enum(RECURRING_BILL_STATUSES).optional(),
   expectedAmount: z.number().positive().optional(),
   dayOfMonth: z.number().int().min(1).max(31).optional(),
+  /** Volta a seguir o valor e o dia do extrato (desfaz a edição manual). */
+  followStatement: z.literal(true).optional(),
 });
 
 export type UpdateRecurringBillInput = z.infer<typeof updateRecurringBillSchema>;
