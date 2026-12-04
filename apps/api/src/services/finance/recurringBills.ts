@@ -3,6 +3,7 @@ import type {
   OccurrenceStatus,
   RecurringBillDTO,
   RecurringBillForSimulation,
+  RecurringBillKind,
   RecurringBillStatus,
   RecurringBillSource,
   RecurringPatternCandidate,
@@ -16,9 +17,11 @@ import {
   isCreditCardBillPayment,
   isRecurringBillCandidateTransaction,
   isTransactionOutflow,
+  manualEditFlags,
   normalizeBillSignature,
   shouldDeactivateStaleRecurringBill,
   shouldDismissAutoDetectedBill,
+  statementBillUpdate,
   todayDateKeyInTimeZone,
 } from "@finance/shared";
 import type { RecurringBill, RecurringBillOccurrence } from "@prisma/client";
@@ -40,6 +43,15 @@ type BillWithRelations = RecurringBill & {
   account: { name: string } | null;
   occurrences: RecurringBillOccurrence[];
 };
+
+/** A mais antiga entre a data guardada e as novas cobranças ("desde quando"). */
+export function earliestChargeDate(current: Date | null, dates: readonly Date[]): Date | null {
+  let earliest = current;
+  for (const date of dates) {
+    if (!earliest || date.getTime() < earliest.getTime()) earliest = date;
+  }
+  return earliest;
+}
 
 function toDateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -106,6 +118,11 @@ function serializeBill(bill: BillWithRelations): RecurringBillDTO {
     accountId: bill.accountId,
     accountName: bill.account?.name ?? null,
     lastOccurrenceDate: bill.lastOccurrenceDate?.toISOString() ?? null,
+    firstChargeDate: bill.firstChargeDate?.toISOString() ?? null,
+    nickname: bill.nickname,
+    billKind: (bill.billKind as RecurringBillKind | null) ?? null,
+    amountEditedByUser: bill.amountEditedByUser,
+    dayEditedByUser: bill.dayEditedByUser,
     nextDueDate: nextPending ? nextPending.dueDate.toISOString() : null,
     currentCycleStatus: (currentCycle?.status as OccurrenceStatus) ?? null,
     pendingCount: pending.length,
@@ -240,6 +257,15 @@ export async function ensureFutureOccurrences(
       data: toCreate,
       skipDuplicates: true,
     });
+  }
+
+  // Mês futuro ainda sem cobrança segue o dia de vencimento atual (editado ou detectado).
+  const todayStart = new Date(`${today}T00:00:00.000Z`);
+  for (const occ of bill.occurrences) {
+    if (occ.status !== "pending" || occ.transactionId || occ.dueDate < todayStart) continue;
+    const dueDate = computeDueDateForMonth(bill.dayOfMonth, occ.dueDate);
+    if (dueDate.getTime() === occ.dueDate.getTime()) continue;
+    await prisma.recurringBillOccurrence.update({ where: { id: occ.id }, data: { dueDate } });
   }
 
   // Mês futuro ainda sem cobrança segue o valor esperado atual (a Disney ficava no preço antigo).
@@ -491,10 +517,17 @@ export async function detectRecurringBills(
       await prisma.recurringBill.update({
         where: { id: existing.id },
         data: {
-          expectedAmount: candidate.expectedAmount,
+          // Valor e dia editados pelo Léo valem sobre o extrato.
+          ...statementBillUpdate(existing, {
+            expectedAmount: candidate.expectedAmount,
+            dayOfMonth: candidate.dayOfMonth,
+          }),
           lastOccurrenceDate: lastDate,
+          firstChargeDate: earliestChargeDate(
+            existing.firstChargeDate,
+            candidate.transactions.map((tx) => new Date(tx.date)),
+          ),
           category: candidate.category ?? existing.category,
-          dayOfMonth: candidate.dayOfMonth,
           ...(existing.status === "inactive" ? { status: "active" } : {}),
         },
       });
@@ -543,6 +576,10 @@ export async function detectRecurringBills(
         status: "active",
         source: "auto_detected",
         lastOccurrenceDate: lastDate,
+        firstChargeDate: earliestChargeDate(
+          null,
+          candidate.transactions.map((tx) => new Date(tx.date)),
+        ),
         occurrences: {
           create: lastTxPerCycle(candidate.transactions).map((tx) => ({
             cycleKey: monthCycleKey(toDateKey(new Date(tx.date))),
@@ -655,7 +692,8 @@ export async function matchRecurringBillOccurrences(userId: string): Promise<num
       where: { id: bill.id },
       data: {
         lastOccurrenceDate: tx.date,
-        expectedAmount: Math.abs(tx.amount),
+        ...statementBillUpdate(bill, { expectedAmount: Math.abs(tx.amount) }),
+        firstChargeDate: earliestChargeDate(bill.firstChargeDate, [tx.date]),
       },
     });
 
@@ -750,12 +788,15 @@ export async function updateRecurringBill(
     where: { id },
     data: {
       ...(data.title !== undefined ? { title: data.title } : {}),
+      ...(data.nickname !== undefined ? { nickname: data.nickname?.trim() || null } : {}),
+      ...(data.billKind !== undefined ? { billKind: data.billKind } : {}),
       ...(data.payeeName !== undefined ? { payeeName: data.payeeName } : {}),
       ...(data.category !== undefined ? { category: data.category } : {}),
       ...(data.personId !== undefined ? { personId: data.personId } : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
       ...(data.expectedAmount !== undefined ? { expectedAmount: data.expectedAmount } : {}),
       ...(data.dayOfMonth !== undefined ? { dayOfMonth: data.dayOfMonth } : {}),
+      ...manualEditFlags(existing, data),
     },
     include: billInclude,
   });

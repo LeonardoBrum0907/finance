@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import type {
   BillCyclesResult,
   ManagedAccountDTO,
@@ -9,7 +9,7 @@ import type {
   UpdateRecurringBillInput,
 } from "@finance/shared";
 import {
-  billCycleKeyForPayment,
+  fixedBillDisplayName,
   managedAccountKindLabel,
   managedAccountLegacyId,
   managedAccountToCommitmentDTO,
@@ -22,10 +22,10 @@ import { useConfirm } from "../../lib/confirm";
 import { cardClass } from "../dashboard/motion";
 import { RecurringBillEditModal } from "./RecurringBillEditModal";
 import { CalcValue, type Calculation } from "../calc/Calculation";
-import { Switch } from "../Switch";
 import { PlannedCard } from "./PlannedCard";
 import type { PlannedCard as PlannedCardOption } from "./PlannedPurchaseModal";
 import { commitmentNextPendingEntry, filterAccountsByPerson } from "./accounts";
+import { FixedBillsList } from "./FixedBillsList";
 
 interface Props {
   /** Contas ativas, desligadas e compras planejadas (ligadas ou não). */
@@ -119,7 +119,7 @@ export function AccountsSection({
   async function handleDeleteBill(account: ManagedAccountDTO) {
     const ok = await confirm({
       title: "Excluir conta fixa",
-      message: `Excluir "${account.title}"? Ela não será detectada novamente automaticamente.`,
+      message: `Excluir "${fixedBillDisplayName(account)}"? Ela não será detectada novamente automaticamente.`,
       confirmLabel: "Excluir",
       variant: "danger",
     });
@@ -176,7 +176,7 @@ export function AccountsSection({
       <section className="space-y-3">
         <SectionHeader
           title="Contas fixas"
-          hint="Detectadas no extrato. Desligue uma conta que não vai se repetir."
+          hint="Detectadas no extrato, em ordem de vencimento. Abra uma linha para ver o histórico e desligar a conta."
           action={
             <button type="button" onClick={onDetect} disabled={detecting} className={sectionButtonClass}>
               <RefreshCw className={`h-3.5 w-3.5 ${detecting ? "animate-spin" : ""}`} />
@@ -189,22 +189,17 @@ export function AccountsSection({
             Nenhuma conta fixa.
           </p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {fixed.map((account) => (
-              <RecurringBillAccountCard
-                key={account.id}
-                account={account}
-                currencyCode={currencyCode}
-                billCycle={billCycle}
-                onToggle={() => onToggleBill(account)}
-                onEdit={() => {
-                  const bill = managedAccountToRecurringBillDTO(account);
-                  if (bill) setEditingBill(bill);
-                }}
-                onDelete={() => handleDeleteBill(account)}
-              />
-            ))}
-          </div>
+          <FixedBillsList
+            accounts={fixed}
+            currencyCode={currencyCode}
+            billCycle={billCycle}
+            onToggle={onToggleBill}
+            onEdit={(account) => {
+              const bill = managedAccountToRecurringBillDTO(account);
+              if (bill) setEditingBill(bill);
+            }}
+            onDelete={(account) => void handleDeleteBill(account)}
+          />
         )}
       </section>
 
@@ -239,7 +234,9 @@ export function AccountsSection({
             <ul className="divide-y divide-app-border/60 rounded-xl border border-app-border bg-app-surface">
               {closed.map((account) => (
                 <li key={account.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <span className="truncate text-foreground">{account.title}</span>
+                  <span className="truncate text-foreground">
+                    {account.kind === "fixed_recurring" ? fixedBillDisplayName(account) : account.title}
+                  </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {managedAccountKindLabel(account.kind)} · {closedStatusLabel(account.status)} ·{" "}
                     {formatCurrency(account.expectedAmount, currencyCode)}
@@ -300,123 +297,6 @@ export interface BillCycleSelection {
   cycleKey: string;
   label: string;
   result: BillCyclesResult;
-}
-
-function entryInBillCycle(
-  account: ManagedAccountDTO,
-  entry: ManagedAccountDTO["entries"][number],
-  billCycle: BillCycleSelection,
-): boolean {
-  const date = entry.dueDate.slice(0, 10);
-  const key = billCycleKeyForPayment(billCycle.result, {
-    date,
-    cardAccountId: account.bankAccountId,
-    // Parcelas do cartão já vencem com a fatura.
-    billMonth: account.kind === "installment_plan" ? date.slice(0, 7) : null,
-  });
-  return key === billCycle.cycleKey;
-}
-
-function RecurringBillAccountCard({
-  account,
-  currencyCode,
-  billCycle,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
-  account: ManagedAccountDTO;
-  currencyCode: string;
-  billCycle?: BillCycleSelection;
-  onToggle: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const today = todayDateKeyInTimeZone();
-  const currentEntry = billCycle
-    ? account.entries.find((entry) => entryInBillCycle(account, entry, billCycle))
-    : undefined;
-  // Cobrada no cartão: vence junto com a fatura.
-  const paidByCard =
-    !!billCycle && billCycle.result.cards.some((card) => card.accountId === account.bankAccountId);
-  const billDueDate = paidByCard
-    ? billCycle!.result.cycles.find((cycle) => cycle.cycleKey === billCycle!.cycleKey)?.dueDate
-    : undefined;
-  const entryDueKey = billDueDate ?? currentEntry?.dueDate.slice(0, 10);
-
-  let monthStatusLabel = "Sem cobrança";
-  let monthStatusClass = "border-app-border bg-app-bg/60 text-muted-foreground";
-
-  if (currentEntry?.status === "paid") {
-    monthStatusLabel = "Pago";
-    monthStatusClass = "border-positive/30 bg-positive/10 text-positive";
-  } else if (currentEntry?.status === "skipped") {
-    monthStatusLabel = "Ignorado";
-    monthStatusClass = "border-app-border bg-app-bg/60 text-muted-foreground";
-  } else if (currentEntry?.status === "pending") {
-    const dueDateKey = entryDueKey ?? currentEntry.dueDate.slice(0, 10);
-    monthStatusLabel = dueDateKey < today ? "Pendente · atrasado" : "Pendente";
-    monthStatusClass = "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
-  }
-
-  return (
-    <article className={`${cardClass} p-4 ${account.status === "active" ? "" : "opacity-70"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate font-display text-sm font-semibold text-foreground"
-            title={[account.category, account.personName, account.bankAccountName].filter(Boolean).join(" · ")}
-          >
-            {account.title}
-          </p>
-          <p className="mt-2 font-display text-lg font-bold text-foreground">
-            {formatCurrency(account.expectedAmount, currencyCode)}
-            <span className="ml-1 text-xs font-normal text-muted-foreground">/ mês</span>
-          </p>
-          {account.status === "active" && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${monthStatusClass}`}
-              >
-                {monthStatusLabel}
-              </span>
-              {currentEntry && entryDueKey && (
-                <span className="text-[10px] text-muted-foreground">
-                  {paidByCard ? "Na fatura de" : "Venc."}{" "}
-                  {new Date(`${entryDueKey}T12:00:00`).toLocaleDateString("pt-BR", {
-                    day: "2-digit",
-                    month: "2-digit",
-                  })}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-        <Switch
-          checked={account.status === "active"}
-          onChange={onToggle}
-          label={account.status === "active" ? "Desligar conta" : "Ligar conta"}
-        />
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-app-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-app-bg"
-        >
-          <Pencil className="h-3.5 w-3.5" /> Editar
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-negative/20 px-3 py-1.5 text-xs font-semibold text-negative hover:bg-negative/5"
-        >
-          <Trash2 className="h-3.5 w-3.5" /> Excluir
-        </button>
-      </div>
-    </article>
-  );
 }
 
 function CommitmentAccountCard({

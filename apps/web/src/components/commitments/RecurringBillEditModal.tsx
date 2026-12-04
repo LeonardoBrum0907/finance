@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import type { PersonDTO, RecurringBillDTO, UpdateRecurringBillInput } from "@finance/shared";
-import { DASHBOARD_CATEGORY_GROUPS } from "@finance/shared";
+import type { PersonDTO, RecurringBillDTO, RecurringBillKind, UpdateRecurringBillInput } from "@finance/shared";
+import { DASHBOARD_CATEGORY_GROUPS, RECURRING_BILL_KINDS } from "@finance/shared";
 import { Modal } from "../Modal";
 
 interface Props {
@@ -22,6 +22,8 @@ export function RecurringBillEditModal({
   onSave,
 }: Props) {
   const [title, setTitle] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [billKind, setBillKind] = useState<RecurringBillKind | "">("");
   const [category, setCategory] = useState("");
   const [expectedAmount, setExpectedAmount] = useState("");
   const [dayOfMonth, setDayOfMonth] = useState("1");
@@ -30,6 +32,8 @@ export function RecurringBillEditModal({
   useEffect(() => {
     if (!bill) return;
     setTitle(bill.title);
+    setNickname(bill.nickname ?? "");
+    setBillKind(bill.billKind ?? "");
     setCategory(bill.category ?? "");
     setExpectedAmount(String(bill.expectedAmount));
     setDayOfMonth(String(bill.dayOfMonth));
@@ -64,6 +68,8 @@ export function RecurringBillEditModal({
           if (isNaN(amount) || amount <= 0 || isNaN(day)) return;
           onSave(bill.id, {
             title: title.trim() || bill.title,
+            nickname: nickname.trim() || null,
+            billKind: billKind || null,
             category: category || null,
             expectedAmount: amount,
             dayOfMonth: day,
@@ -71,13 +77,41 @@ export function RecurringBillEditModal({
           });
         }}
       >
-        <Field label="Nome">
+        <Field label="Apelido">
+          <input
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+            maxLength={60}
+            placeholder={bill.title}
+            className={inputClass}
+          />
+          <span className="text-[11px] text-muted-foreground">
+            Nome curto para mostrar na lista. O nome do extrato continua aparecendo embaixo.
+          </span>
+        </Field>
+
+        <Field label="Nome no extrato">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className={inputClass}
             required
           />
+        </Field>
+
+        <Field label="Tipo">
+          <select
+            value={billKind}
+            onChange={(e) => setBillKind(e.target.value as RecurringBillKind | "")}
+            className={inputClass}
+          >
+            <option value="">Não definido</option>
+            {RECURRING_BILL_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {kind === "subscription" ? "Assinatura (dá para cortar)" : "Essencial (não dá para cortar)"}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -104,6 +138,27 @@ export function RecurringBillEditModal({
             />
           </Field>
         </div>
+
+        {(bill.amountEditedByUser || bill.dayEditedByUser) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-app-border bg-app-bg/60 px-3 py-2 text-xs text-muted-foreground">
+            <span>
+              {bill.amountEditedByUser && bill.dayEditedByUser
+                ? "Valor e dia editados por você."
+                : bill.amountEditedByUser
+                  ? "Valor editado por você."
+                  : "Dia editado por você."}{" "}
+              Atualizar do extrato não muda mais.
+            </span>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSave(bill.id, { followStatement: true })}
+              className="cursor-pointer font-semibold text-brand hover:underline disabled:opacity-60"
+            >
+              Voltar a seguir o extrato
+            </button>
+          </div>
+        )}
 
         <Field label="Categoria">
           <select

@@ -149,6 +149,8 @@ export interface BillCyclesResult {
   currentCycleKey: string;
   /** Ciclo em andamento: o primeiro com fatura ainda não paga. */
   openCycleKey: string;
+  /** Salário esperado por mês (o último recebido), para pesar as contas fixas. */
+  expectedSalary: number;
   cycles: BillCycleSummary[];
   /** Calendário dos cartões, para saber em que fatura cai cada cobrança. */
   cards: CardPaymentCalendar[];
@@ -490,6 +492,7 @@ export function buildBillCycles(input: BillCycleInput): BillCyclesResult | null 
   return {
     currentCycleKey: currentMonth,
     openCycleKey: cycles.find((cycle) => !cycle.paidOn)?.cycleKey ?? currentMonth,
+    expectedSalary: input.expectedSalary,
     cycles,
     cards: input.cards.map((card) => ({
       accountId: card.accountId,

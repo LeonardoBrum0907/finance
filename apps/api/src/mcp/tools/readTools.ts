@@ -5,6 +5,7 @@ import {
   billCycleKeyForPayment,
   buildBillCycles,
   FINE_GRAINED_CATEGORIES,
+  fixedBillEntryState,
   isCreditAccount,
   isInvestmentAccount,
   isTransactionOutflow,
@@ -495,11 +496,20 @@ export function registerReadTools(server: McpServer): void {
       const items = entries.map((entry) => {
         const account = entry.managedAccount;
         const date = toLocalDateKey(entry.dueDate);
+        const paidByCard = !!account.bankAccount && isCreditAccount(account.bankAccount.type);
+        // Conta fixa no cartão que passou da data só não apareceu no extrato ainda.
+        const state =
+          account.kind === "fixed_recurring"
+            ? fixedBillEntryState({ status: "pending", dueDate: date }, { paidByCard, today })
+            : date < today
+              ? "late"
+              : "upcoming";
         return {
-          titulo: externalText(account.title),
+          titulo: externalText(account.nickname?.trim() || account.title),
           tipo: kinds[account.kind] ?? account.kind,
           vencimento: date,
-          atrasada: date < today,
+          atrasada: state === "late",
+          naoApareceuNoExtrato: state === "not_in_statement",
           valor: round(entry.amount),
           parcela: entry.sequence && account.totalInstallments ? `${entry.sequence}/${account.totalInstallments}` : null,
           noCartao: account.bankAccount && isCreditAccount(account.bankAccount.type) ? account.bankAccount.name : null,
