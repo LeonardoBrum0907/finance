@@ -172,6 +172,11 @@ export async function syncFromCommitment(commitmentId: string): Promise<void> {
     },
   });
   if (!commitment) return;
+  // Na lixeira: some de Compromissos e das previsões; a restauração cria de novo.
+  if (commitment.status === "trashed") {
+    await deleteManagedAccountByLegacy("legacyCommitmentId", commitment.id);
+    return;
+  }
 
   const personId = commitment.anchorTx?.account.connection.personId ?? null;
   const bankAccountId = commitment.anchorTx?.accountId ?? commitment.accountId ?? null;
@@ -331,7 +336,7 @@ async function findLegacyRecordsMissingManagedAccount(userId: string) {
       },
     }),
     prisma.recurringBill.findMany({ where: { userId }, select: { id: true } }),
-    prisma.paymentCommitment.findMany({ where: { userId }, select: { id: true } }),
+    prisma.paymentCommitment.findMany({ where: { userId, status: { not: "trashed" } }, select: { id: true } }),
     prisma.simulationScenario.findMany({ where: { userId }, select: { id: true } }),
   ]);
 

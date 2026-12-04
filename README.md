@@ -68,6 +68,38 @@ Veja `apps/api/.env.example`. Principais:
 | `AI_PROVIDER` | `openai`, `anthropic` ou `google` |
 | `AI_MODEL` | Opcional; usa um padrão por provider se vazio |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` | Chave do provider escolhido |
+| `MCP_ENABLED` | `true` liga o servidor MCP para apps de IA (padrão desligado) |
+| `MCP_PUBLIC_URL` | Endereço público do app para o OAuth do MCP (padrão `WEB_ORIGIN`; https em produção) |
+
+## IA (servidor MCP)
+
+Com `MCP_ENABLED=true`, a API responde em `/mcp` como servidor MCP (Streamable HTTP, sem
+sessão), para conectar o Finance ao Claude ou a outro app de IA. O código fica em
+`apps/api/src/mcp/`: um hook `onRequest` do Fastify entrega `/mcp`, `/authorize`, `/token`,
+`/register`, `/revoke` e `/.well-known/oauth-*` ao Express do SDK do MCP. O nginx do `web`
+(e o proxy do Vite em dev) encaminham esses caminhos para a API, então o endereço do
+conector é `https://<seu domínio>/mcp`.
+
+- **Acesso:** OAuth 2.1 com registro dinâmico. A tela de login pede e-mail e senha do
+  Finance e tem uma caixa que libera a escrita. Sem ela a chave só tem `finance:read`, e as
+  ferramentas que gravam nem aparecem. Chave de acesso dura 1 hora; a de renovação, 30 dias,
+  e vale uma vez. Só o hash fica no banco. Cinco senhas erradas travam o e-mail e o IP por
+  15 minutos.
+- **Por usuário:** a chave guarda o `userId` e toda consulta filtra por ele.
+- **Leitura:** `listar_pessoas_e_contas`, `resumo_do_ciclo`, `listar_transacoes`, `ver_transacao`,
+  `gastos_por_categoria`, `faturas_dos_cartoes`, `listar_compromissos`, `contas_a_vencer`,
+  `listar_categorias`, `listar_lixeira` e `simular_compra` (só calcula, não grava).
+- **Escrita:** `criar/editar/excluir/restaurar_transacao`, `criar/editar/excluir/restaurar_compromisso`,
+  `marcar/desmarcar_fatura_paga`.
+- **Lançamentos manuais** ficam numa conta "Lançamentos manuais" por pessoa
+  (`pluggyItemId` `manual:<personId>`), que a sincronização da Pluggy pula. Transação do banco
+  não é criada nem apagada: só muda categoria e observação, e "excluir" a oculta (`trashedAt`).
+- **Salvaguardas:** exclusão em dois passos (prévia, depois código de confirmação de 5 minutos,
+  de uso único e para um item só); lixeira de 30 dias para lançamentos manuais e compromissos;
+  sem exclusão em lote; cada escrita registrada em `McpAuditLog`; chave de idempotência nas
+  criações; 60 alterações por hora; respostas sem número de conta nem ids da Pluggy; descrições
+  do extrato (como a de um PIX) vão em campo próprio e as instruções do servidor mandam a IA
+  tratá-las como dado.
 
 ## Como conectar uma conta
 

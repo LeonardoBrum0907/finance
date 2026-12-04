@@ -11,7 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test": "tsx --test src/**/*.test.ts"
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "prisma": {
     "schema": "prisma/schema.prisma"
@@ -23,16 +23,19 @@
     "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^10.0.2",
     "@finance/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/client": "^6.1.0",
     "ai": "^5.0.204",
     "argon2": "^0.41.1",
     "dotenv": "^16.4.7",
+    "express": "^5.3.0",
     "fastify": "^5.2.0",
     "jsonwebtoken": "^9.0.2",
     "pluggy-sdk": "^0.89.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.10.5",
     "pino-pretty": "^13.0.0",

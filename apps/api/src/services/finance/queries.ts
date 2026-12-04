@@ -47,6 +47,7 @@ export async function loadUserFinancialData(
           accounts: {
             include: {
               transactions: {
+                where: { trashedAt: null },
                 orderBy: { date: "desc" },
                 take: transactionsPerAccount,
               },

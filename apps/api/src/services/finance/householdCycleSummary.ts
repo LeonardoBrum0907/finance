@@ -118,7 +118,7 @@ async function loadFinancialData(
           accounts: {
             include: {
               transactions: {
-                where: { date: { gte: dateFrom } },
+                where: { date: { gte: dateFrom }, trashedAt: null },
                 orderBy: { date: "desc" },
               },
             },

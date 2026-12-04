@@ -33,6 +33,14 @@ export const env = {
     clientId: process.env.PLUGGY_CLIENT_ID ?? "",
     clientSecret: process.env.PLUGGY_CLIENT_SECRET ?? "",
   },
+  /**
+   * Servidor MCP para apps de IA (rota /mcp e OAuth). Desligado até MCP_ENABLED=true.
+   * MCP_PUBLIC_URL é o endereço público do app (o mesmo do navegador); padrão WEB_ORIGIN.
+   */
+  mcp: {
+    enabled: (process.env.MCP_ENABLED ?? "false").toLowerCase() === "true",
+    publicUrl: process.env.MCP_PUBLIC_URL || process.env.WEB_ORIGIN || "http://localhost:5173",
+  },
   /** Intervalo do agendador de sync automática, em horas (0 desliga). */
   syncIntervalHours: parseSyncIntervalHours(process.env.SYNC_INTERVAL_HOURS),
   ai: {

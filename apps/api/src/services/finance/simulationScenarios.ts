@@ -147,6 +147,7 @@ export async function completeScenario(
     const tx = await prisma.transaction.findFirst({
       where: {
         id: input.transactionId,
+        trashedAt: null,
         account: { connection: { person: { userId } } },
       },
     });

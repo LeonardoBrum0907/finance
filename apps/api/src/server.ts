@@ -16,6 +16,7 @@ import { simulationsRoutes } from "./routes/simulations.js";
 import { recurringBillRoutes } from "./routes/recurringBills.js";
 import { managedAccountRoutes } from "./routes/managedAccounts.js";
 import { startSyncScheduler } from "./services/syncScheduler.js";
+import { mountMcp } from "./mcp/mount.js";
 
 async function main() {
   const app = Fastify({
@@ -32,6 +33,8 @@ async function main() {
     credentials: true,
   });
   await app.register(cookie);
+  // MCP para apps de IA: /mcp e as rotas do OAuth vão para o Express do SDK (ver mcp/mount.ts).
+  mountMcp(app);
 
   app.get("/health", async () => ({ status: "ok" }));
 
