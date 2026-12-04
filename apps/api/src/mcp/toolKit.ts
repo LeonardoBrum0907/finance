@@ -12,6 +12,7 @@ import {
   TransactionRuleError,
 } from "../services/finance/manualTransactions.js";
 import { SCOPE_READ, SCOPE_WRITE, userIdOf } from "./oauth/provider.js";
+import { SyncTargetError } from "./domain/syncTargets.js";
 
 export const WRITES_PER_HOUR = 60;
 
@@ -25,11 +26,14 @@ const RULE_ERRORS = [
   CommitmentRuleError,
   BillMonthFormatError,
   InvalidPersonError,
+  SyncTargetError,
 ];
 
 export const READ = { readOnlyHint: true, openWorldHint: false } as const;
 export const CREATE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 export const CHANGE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+/** Grava e fala com um serviço de fora (a Pluggy). */
+export const SYNC = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
 export const REMOVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } as const;
 
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;

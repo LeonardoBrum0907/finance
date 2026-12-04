@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { isTransactionOutflow, toLocalDateKey } from "@finance/shared";
-import { env } from "../../env.js";
+import { env, isPluggyConfigured } from "../../env.js";
 import { prisma } from "../../prisma.js";
 import { markBillCyclePaid, unmarkBillCyclePaid } from "../../services/finance/billPaidMarks.js";
 import {
@@ -17,10 +17,13 @@ import {
   createManualTransaction,
   editTransaction,
   isManualTransactionId,
+  MANUAL_PREFIX,
   restoreTransaction,
   TRASH_RETENTION_DAYS,
   trashTransaction,
 } from "../../services/finance/manualTransactions.js";
+import { syncConnection } from "../../services/pluggy.js";
+import { runSyncs, syncTargets } from "../domain/syncTargets.js";
 import { issueConfirmation, verifyConfirmation } from "../domain/confirmationCode.js";
 import { externalText } from "../domain/externalText.js";
 import {
@@ -32,6 +35,7 @@ import {
   idempotencyKey,
   McpRuleError,
   REMOVE,
+  SYNC,
   writer,
   type ToolContext,
   type WriteOutcome,
@@ -473,6 +477,49 @@ export function registerWriteTools(server: McpServer): void {
       await assertPerson(ctx, args.pessoa_id);
       const removed = await unmarkBillCyclePaid(ctx.userId, args.fatura, args.pessoa_id);
       return { targetId: args.fatura, response: { fatura: args.fatura, marcacoesDesfeitas: removed } };
+    }),
+  );
+
+  server.registerTool(
+    "sincronizar_contas",
+    {
+      title: "Sincronizar contas com o banco",
+      description:
+        "Busca agora na Pluggy saldos, faturas e extrato das contas ligadas ao Open Finance (o app já faz isso sozinho de tempos em tempos). Sem filtro, sincroniza todas as conexões do usuário; com pessoa_id, só as da pessoa; com conexao_id, só aquela. A conta de lançamentos manuais fica de fora. Conexão sincronizada há menos de 5 minutos é pulada. Pode levar alguns minutos.",
+      inputSchema: {
+        pessoa_id: id("da pessoa").optional(),
+        conexao_id: id("da conexão com o banco (em listar_pessoas_e_contas)").optional(),
+      },
+      annotations: SYNC,
+    },
+    writer("sincronizar_contas", async (args: { pessoa_id?: string; conexao_id?: string }, ctx) => {
+      if (!isPluggyConfigured()) throw new McpRuleError("A integração com a Pluggy não está configurada neste servidor.");
+      await assertPerson(ctx, args.pessoa_id);
+      const connections = await prisma.bankConnection.findMany({
+        where: { person: { userId: ctx.userId } },
+        select: { id: true, personId: true, pluggyItemId: true, connectorName: true, lastSyncedAt: true },
+        orderBy: { createdAt: "asc" },
+      });
+      const targets = syncTargets(connections, { personId: args.pessoa_id, connectionId: args.conexao_id }, MANUAL_PREFIX);
+      const reports = await runSyncs(targets, syncConnection, (connectionId, error) =>
+        console.error("[mcp] falha ao sincronizar conexão", connectionId, error),
+      );
+      const after = await prisma.bankConnection.findMany({
+        where: { id: { in: targets.map((target) => target.id) } },
+        select: { id: true, status: true, lastSyncedAt: true },
+      });
+      const byId = new Map(after.map((row) => [row.id, row]));
+      return {
+        targetId: args.conexao_id ?? args.pessoa_id ?? null,
+        response: {
+          conexoes: reports.map((report) => ({
+            ...report,
+            banco: externalText(report.banco),
+            situacao: byId.get(report.conexaoId)?.status ?? null,
+            ultimaSincronizacao: byId.get(report.conexaoId)?.lastSyncedAt?.toISOString() ?? null,
+          })),
+        },
+      };
     }),
   );
 }

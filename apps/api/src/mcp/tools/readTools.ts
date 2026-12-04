@@ -146,7 +146,7 @@ export function registerReadTools(server: McpServer): void {
     "listar_pessoas_e_contas",
     {
       title: "Pessoas e contas",
-      description: "Pessoas da família, com contas, cartões (limite e disponível) e a conta de lançamentos manuais. Dá os ids para as outras ferramentas.",
+      description: "Pessoas da família, com conexões com o banco (situação e última sincronização), contas, cartões (limite e disponível) e a conta de lançamentos manuais. Dá os ids para as outras ferramentas.",
       inputSchema: {},
       annotations: READ,
     },
@@ -162,6 +162,14 @@ export function registerReadTools(server: McpServer): void {
           id: person.id,
           nome: person.name,
           diaDoSalario: person.paydayDay,
+          conexoes: person.connections
+            .filter((connection) => !isManualItemId(connection.pluggyItemId))
+            .map((connection) => ({
+              id: connection.id,
+              banco: connection.connectorName,
+              situacao: connection.status,
+              ultimaSincronizacao: connection.lastSyncedAt?.toISOString() ?? null,
+            })),
           contas: person.connections.flatMap((connection) =>
             connection.accounts.map((account) => {
               const kind = accountKind(account, connection.pluggyItemId);

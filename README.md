@@ -90,7 +90,8 @@ conector é `https://<seu domínio>/mcp`.
   `gastos_por_categoria`, `faturas_dos_cartoes`, `listar_compromissos`, `contas_a_vencer`,
   `listar_categorias`, `listar_lixeira` e `simular_compra` (só calcula, não grava).
 - **Escrita:** `criar/editar/excluir/restaurar_transacao`, `criar/editar/excluir/restaurar_compromisso`,
-  `marcar/desmarcar_fatura_paga`.
+  `marcar/desmarcar_fatura_paga` e `sincronizar_contas` (busca agora na Pluggy; pula a conta manual
+  e a conexão sincronizada há menos de 5 minutos).
 - **Lançamentos manuais** ficam numa conta "Lançamentos manuais" por pessoa
   (`pluggyItemId` `manual:<personId>`), que a sincronização da Pluggy pula. Transação do banco
   não é criada nem apagada: só muda categoria e observação, e "excluir" a oculta (`trashedAt`).
