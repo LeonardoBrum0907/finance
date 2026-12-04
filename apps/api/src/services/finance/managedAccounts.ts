@@ -5,6 +5,7 @@ import type {
   ManagedAccountSource,
   ManagedAccountStatus,
   ManagedEntryStatus,
+  RecurringBillKind,
   ScenarioSimulationType,
   SimulationPayload,
 } from "@finance/shared";
@@ -19,13 +20,13 @@ import { prisma } from "../../prisma.js";
 
 type ManagedAccountWithRelations = ManagedAccount & {
   person: { name: string } | null;
-  bankAccount: { name: string } | null;
+  bankAccount: { name: string; type: string | null } | null;
   entries: ManagedAccountEntry[];
 };
 
 const accountInclude = {
   person: { select: { name: true } },
-  bankAccount: { select: { name: true } },
+  bankAccount: { select: { name: true, type: true } },
   entries: true,
 } as const;
 
@@ -68,6 +69,7 @@ function serializeManagedAccount(row: ManagedAccountWithRelations): ManagedAccou
     personName: row.person?.name ?? null,
     bankAccountId: row.bankAccountId,
     bankAccountName: row.bankAccount?.name ?? null,
+    paidByCard: isCreditAccount(row.bankAccount?.type),
     anchorTransactionId: row.anchorTransactionId,
     linkedTransactionId: row.linkedTransactionId,
     simulationPayload: (row.simulationPayload as SimulationPayload | null) ?? null,
@@ -75,6 +77,9 @@ function serializeManagedAccount(row: ManagedAccountWithRelations): ManagedAccou
     priority: row.priority,
     description: row.description,
     lastOccurrenceDate: row.lastOccurrenceDate?.toISOString() ?? null,
+    firstChargeDate: row.firstChargeDate?.toISOString() ?? null,
+    nickname: row.nickname,
+    billKind: (row.billKind as RecurringBillKind | null) ?? null,
     completedAt: row.completedAt?.toISOString() ?? null,
     paidCount,
     pendingCount,
@@ -249,6 +254,9 @@ export async function syncFromRecurringBill(billId: string): Promise<void> {
     matchSignature: bill.matchSignature,
     bankAccountId: bill.accountId,
     lastOccurrenceDate: bill.lastOccurrenceDate,
+    firstChargeDate: bill.firstChargeDate,
+    nickname: bill.nickname,
+    billKind: bill.billKind,
     legacyRecurringBillId: bill.id,
   };
 
@@ -453,7 +461,7 @@ export async function loadActiveManagedAccountsForImpact(
 
   return rows.map((row) => ({
     id: row.id,
-    title: row.title,
+    title: row.nickname?.trim() || row.title,
     paidByCard: isCreditAccount(row.bankAccount?.type),
     cardAccountId: isCreditAccount(row.bankAccount?.type) ? row.bankAccountId : null,
     kind: row.kind as ManagedAccountKind,

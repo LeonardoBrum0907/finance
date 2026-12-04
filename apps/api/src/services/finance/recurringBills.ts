@@ -3,6 +3,7 @@ import type {
   OccurrenceStatus,
   RecurringBillDTO,
   RecurringBillForSimulation,
+  RecurringBillKind,
   RecurringBillStatus,
   RecurringBillSource,
   RecurringPatternCandidate,
@@ -40,6 +41,15 @@ type BillWithRelations = RecurringBill & {
   account: { name: string } | null;
   occurrences: RecurringBillOccurrence[];
 };
+
+/** A mais antiga entre a data guardada e as novas cobranças ("desde quando"). */
+export function earliestChargeDate(current: Date | null, dates: readonly Date[]): Date | null {
+  let earliest = current;
+  for (const date of dates) {
+    if (!earliest || date.getTime() < earliest.getTime()) earliest = date;
+  }
+  return earliest;
+}
 
 function toDateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -106,6 +116,9 @@ function serializeBill(bill: BillWithRelations): RecurringBillDTO {
     accountId: bill.accountId,
     accountName: bill.account?.name ?? null,
     lastOccurrenceDate: bill.lastOccurrenceDate?.toISOString() ?? null,
+    firstChargeDate: bill.firstChargeDate?.toISOString() ?? null,
+    nickname: bill.nickname,
+    billKind: (bill.billKind as RecurringBillKind | null) ?? null,
     nextDueDate: nextPending ? nextPending.dueDate.toISOString() : null,
     currentCycleStatus: (currentCycle?.status as OccurrenceStatus) ?? null,
     pendingCount: pending.length,
@@ -493,6 +506,10 @@ export async function detectRecurringBills(
         data: {
           expectedAmount: candidate.expectedAmount,
           lastOccurrenceDate: lastDate,
+          firstChargeDate: earliestChargeDate(
+            existing.firstChargeDate,
+            candidate.transactions.map((tx) => new Date(tx.date)),
+          ),
           category: candidate.category ?? existing.category,
           dayOfMonth: candidate.dayOfMonth,
           ...(existing.status === "inactive" ? { status: "active" } : {}),
@@ -543,6 +560,10 @@ export async function detectRecurringBills(
         status: "active",
         source: "auto_detected",
         lastOccurrenceDate: lastDate,
+        firstChargeDate: earliestChargeDate(
+          null,
+          candidate.transactions.map((tx) => new Date(tx.date)),
+        ),
         occurrences: {
           create: lastTxPerCycle(candidate.transactions).map((tx) => ({
             cycleKey: monthCycleKey(toDateKey(new Date(tx.date))),
@@ -656,6 +677,7 @@ export async function matchRecurringBillOccurrences(userId: string): Promise<num
       data: {
         lastOccurrenceDate: tx.date,
         expectedAmount: Math.abs(tx.amount),
+        firstChargeDate: earliestChargeDate(bill.firstChargeDate, [tx.date]),
       },
     });
 
@@ -750,6 +772,8 @@ export async function updateRecurringBill(
     where: { id },
     data: {
       ...(data.title !== undefined ? { title: data.title } : {}),
+      ...(data.nickname !== undefined ? { nickname: data.nickname?.trim() || null } : {}),
+      ...(data.billKind !== undefined ? { billKind: data.billKind } : {}),
       ...(data.payeeName !== undefined ? { payeeName: data.payeeName } : {}),
       ...(data.category !== undefined ? { category: data.category } : {}),
       ...(data.personId !== undefined ? { personId: data.personId } : {}),

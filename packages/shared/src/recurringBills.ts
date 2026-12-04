@@ -20,6 +20,16 @@ export type RecurringBillStatus = (typeof RECURRING_BILL_STATUSES)[number];
 export const RECURRING_BILL_SOURCES = ["auto_detected", "manual"] as const;
 export type RecurringBillSource = (typeof RECURRING_BILL_SOURCES)[number];
 
+/** Tipo da conta fixa: assinatura (dá para cortar) ou conta essencial. */
+export const RECURRING_BILL_KINDS = ["subscription", "essential"] as const;
+export type RecurringBillKind = (typeof RECURRING_BILL_KINDS)[number];
+
+export function recurringBillKindLabel(kind: RecurringBillKind | null | undefined): string | null {
+  if (kind === "subscription") return "Assinatura";
+  if (kind === "essential") return "Essencial";
+  return null;
+}
+
 export const OCCURRENCE_STATUSES = ["pending", "paid", "skipped"] as const;
 export type OccurrenceStatus = (typeof OCCURRENCE_STATUSES)[number];
 
@@ -48,6 +58,11 @@ export interface RecurringBillDTO {
   accountId: string | null;
   accountName: string | null;
   lastOccurrenceDate: string | null;
+  /** Primeira cobrança vista no extrato. */
+  firstChargeDate: string | null;
+  /** Nome amigável; sem ele, vale o título. */
+  nickname: string | null;
+  billKind: RecurringBillKind | null;
   nextDueDate: string | null;
   currentCycleStatus: OccurrenceStatus | null;
   pendingCount: number;
@@ -70,6 +85,8 @@ export const STALE_RECURRING_BILL_MISSED_CYCLES = 2;
 
 export const updateRecurringBillSchema = z.object({
   title: z.string().min(1).max(120).optional(),
+  nickname: z.string().trim().max(60).nullable().optional(),
+  billKind: z.enum(RECURRING_BILL_KINDS).nullable().optional(),
   payeeName: z.string().max(120).optional().nullable(),
   category: z.string().max(80).optional().nullable(),
   personId: z.string().cuid().nullable().optional(),

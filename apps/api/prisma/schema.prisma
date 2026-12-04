@@ -245,6 +245,12 @@ model RecurringBill {
   status             String    @default("active")
   source             String    @default("auto_detected")
   lastOccurrenceDate DateTime?
+  /// Primeira cobrança vista no extrato ("desde quando").
+  firstChargeDate    DateTime?
+  /// Nome amigável opcional; o título continua sendo o nome do extrato.
+  nickname           String?
+  /// "subscription" (assinatura, dá para cortar) ou "essential" (conta essencial).
+  billKind           String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -305,6 +311,9 @@ model ManagedAccount {
   priority                 Int       @default(0)
   description              String?
   lastOccurrenceDate       DateTime?
+  firstChargeDate          DateTime?
+  nickname                 String?
+  billKind                 String?
   completedAt              DateTime?
   legacyRecurringBillId    String?   @unique
   legacyCommitmentId       String?   @unique

@@ -8,6 +8,7 @@ import type {
 import { payloadToSimulatedPurchase } from "./simulationScenario.js";
 import type {
   RecurringBillDTO,
+  RecurringBillKind,
   RecurringBillSource,
   RecurringBillStatus,
 } from "./recurringBills.js";
@@ -74,6 +75,8 @@ export interface ManagedAccountDTO {
   personName: string | null;
   bankAccountId: string | null;
   bankAccountName: string | null;
+  /** Cobrada no cartão de crédito: só vence junto com a fatura. */
+  paidByCard: boolean;
   anchorTransactionId: string | null;
   linkedTransactionId: string | null;
   simulationPayload: SimulationPayload | null;
@@ -81,6 +84,12 @@ export interface ManagedAccountDTO {
   priority: number;
   description: string | null;
   lastOccurrenceDate: string | null;
+  /** Conta fixa: primeira cobrança vista no extrato. */
+  firstChargeDate: string | null;
+  /** Conta fixa: nome amigável opcional. */
+  nickname: string | null;
+  /** Conta fixa: assinatura ou essencial. */
+  billKind: RecurringBillKind | null;
   completedAt: string | null;
   paidCount: number;
   pendingCount: number;
@@ -355,6 +364,9 @@ export function managedAccountToRecurringBillDTO(
     accountId: account.bankAccountId,
     accountName: account.bankAccountName,
     lastOccurrenceDate: account.lastOccurrenceDate,
+    firstChargeDate: account.firstChargeDate,
+    nickname: account.nickname,
+    billKind: account.billKind,
     nextDueDate: null,
     currentCycleStatus: currentOccurrence?.status ?? null,
     pendingCount: account.pendingCount,
