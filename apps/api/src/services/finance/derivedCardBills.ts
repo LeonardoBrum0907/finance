@@ -44,7 +44,7 @@ async function loadCardData(card: CardCalendar) {
   const [bills, txs] = await Promise.all([
     prisma.creditCardBill.findMany({ where: { accountId: card.id } }),
     prisma.transaction.findMany({
-      where: { accountId: card.id, date: { gte: since } },
+      where: { accountId: card.id, date: { gte: since }, trashedAt: null },
       select: { date: true, amount: true, pluggyBillId: true, category: true, description: true },
     }),
   ]);

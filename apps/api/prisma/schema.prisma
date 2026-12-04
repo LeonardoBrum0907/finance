@@ -31,6 +31,8 @@ model User {
   simulationScenarios SimulationScenario[]
   recurringBills      RecurringBill[]
   managedAccounts     ManagedAccount[]
+  mcpTokens           McpToken[]
+  mcpAuditLogs        McpAuditLog[]
 }
 
 model Person {
@@ -156,6 +158,11 @@ model Transaction {
   billForecastMonth   String?
   /** Fatura da Pluggy a que o lançamento do cartão pertence (creditCardMetadata.billId). */
   pluggyBillId        String?
+  /// Observação livre (lançamentos manuais e anotações feitas pelo MCP).
+  notes               String?
+  /// Na lixeira (manual, apagada de vez depois de 30 dias) ou oculta (do banco; a sincronização
+  /// não mexe neste campo). Toda leitura do app filtra trashedAt: null.
+  trashedAt           DateTime?
   accountId           String
   createdAt           DateTime @default(now())
 
@@ -170,6 +177,7 @@ model Transaction {
   @@index([accountId])
   @@index([date])
   @@index([pluggyBillId])
+  @@index([trashedAt])
 }
 
 model PaymentCommitment {
@@ -188,6 +196,9 @@ model PaymentCommitment {
   /** Cartão das parcelas, para compromissos detectados automaticamente. */
   accountId           String?
   anchorTransactionId String?  @unique
+  /// Na lixeira (status "trashed"); statusBeforeTrash guarda o status para a restauração.
+  trashedAt           DateTime?
+  statusBeforeTrash   String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -468,3 +479,55 @@ model SimulationScenario {
   @@index([personId])
 }
 
+
+// ---------------------------------------------------------------------------
+// MCP (apps de IA conectados por OAuth). Ver apps/api/src/mcp.
+// ---------------------------------------------------------------------------
+
+/// Cliente OAuth que se registrou sozinho para usar o MCP (o conector do claude.ai, por exemplo).
+/// O registro inteiro fica em data, no formato do protocolo.
+model McpClient {
+  id        String     @id
+  data      Json
+  tokens    McpToken[]
+  createdAt DateTime   @default(now())
+}
+
+/// Chave de acesso ou de renovação entregue a um cliente MCP. Só o hash fica gravado.
+/// Cada chave é de um usuário: toda consulta do MCP filtra por esse userId.
+model McpToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  kind      String
+  clientId  String
+  client    McpClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes    String[]
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Registro de cada escrita do MCP (também prévias de exclusão e recusas). O limite de escritas
+/// por hora conta as linhas com outcome "ok"; a criação com idempotencyKey devolve response de novo.
+model McpAuditLog {
+  id             String   @id @default(cuid())
+  userId         String
+  clientId       String?
+  tool           String
+  targetId       String?
+  outcome        String
+  idempotencyKey String?
+  args           Json?
+  response       Json?
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}

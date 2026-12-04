@@ -137,7 +137,7 @@ async function loadOutflowTransactions(
           accounts: {
             include: {
               transactions: {
-                where: { date: { gte: dateFrom } },
+                where: { date: { gte: dateFrom }, trashedAt: null },
                 orderBy: { date: "desc" },
               },
             },
@@ -603,6 +603,7 @@ export async function matchRecurringBillOccurrences(userId: string): Promise<num
   const candidateTransactions = await prisma.transaction.findMany({
     where: {
       id: { notIn: [...linkedTxIds, ...installmentLinked] },
+      trashedAt: null,
       account: { connection: { person: { userId } } },
     },
     include: { account: { select: { type: true, id: true } } },

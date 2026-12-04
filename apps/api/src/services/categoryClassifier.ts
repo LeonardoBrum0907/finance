@@ -170,6 +170,7 @@ export async function getRecentUserCategories(userId: string): Promise<string[]>
     where: {
       account: { connection: { person: { userId } } },
       category: { not: null },
+      trashedAt: null,
     },
     select: { category: true },
     orderBy: { date: "desc" },

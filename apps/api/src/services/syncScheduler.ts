@@ -35,6 +35,8 @@ export function startSyncScheduler(log: FastifyBaseLogger): () => void {
     running = true;
     try {
       const connections = await prisma.bankConnection.findMany({
+        // Lançamentos manuais (pluggyItemId "manual:...") não vêm da Pluggy.
+        where: { NOT: { pluggyItemId: { startsWith: "manual:" } } },
         select: { id: true, connectorName: true, lastSyncedAt: true },
         orderBy: { lastSyncedAt: { sort: "asc", nulls: "first" } },
       });

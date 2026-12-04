@@ -141,7 +141,7 @@ export async function dashboardRoutes(app: FastifyInstance): Promise<void> {
             accounts: {
               include: {
                 transactions: {
-                  where: { date: { gte: txSince } },
+                  where: { date: { gte: txSince }, trashedAt: null },
                   orderBy: { date: "desc" },
                 },
               },

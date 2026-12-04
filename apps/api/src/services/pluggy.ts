@@ -2,6 +2,7 @@ import { PluggyClient } from "pluggy-sdk";
 import { isBrokerConnector } from "@finance/shared";
 import { env, isPluggyConfigured } from "../env.js";
 import { prisma } from "../prisma.js";
+import { isManualItemId } from "./finance/manualTransactions.js";
 import { matchCommitmentInstallments } from "./finance/commitments.js";
 import { runRecurringBillPipeline } from "./finance/recurringBills.js";
 import {
@@ -107,6 +108,8 @@ async function runSyncConnection(connectionId: string): Promise<void> {
     where: { id: connectionId },
   });
   if (!connection) throw new Error("Conexão não encontrada");
+  // Conta de lançamentos manuais: não existe na Pluggy, nada a sincronizar.
+  if (isManualItemId(connection.pluggyItemId)) return;
 
   const pluggy = getPluggyClient();
 

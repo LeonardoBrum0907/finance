@@ -112,7 +112,7 @@ async function refreshCommitmentStatus(commitmentId: string): Promise<void> {
   });
   if (!commitment) return;
 
-  if (commitment.status !== "cancelled") {
+  if (commitment.status !== "cancelled" && commitment.status !== "trashed") {
     const allPaid = commitment.installments.every(
       (i) => i.status === "paid" || i.status === "skipped",
     );
@@ -145,6 +145,7 @@ export async function createCommitmentFromTransaction(
   const transaction = await prisma.transaction.findFirst({
     where: {
       id: params.transactionId,
+      trashedAt: null,
       account: { connection: { person: { userId: params.userId } } },
     },
     include: {
@@ -211,7 +212,7 @@ export async function loadCommitmentSummariesForTransactions(
   const installments = await prisma.paymentInstallment.findMany({
     where: {
       transactionId: { in: transactionIds },
-      commitment: { userId },
+      commitment: { userId, status: { not: "trashed" } },
     },
     include: {
       commitment: { include: { installments: true } },
@@ -265,6 +266,7 @@ export async function matchCommitmentInstallments(userId: string): Promise<numbe
   const candidateTransactions = await prisma.transaction.findMany({
     where: {
       id: { notIn: [...linkedTxIds] },
+      trashedAt: null,
       account: { connection: { person: { userId } } },
     },
     include: {
@@ -338,13 +340,13 @@ export async function loadCommitmentForTransaction(
   transactionId: string,
 ): Promise<CommitmentWithInstallments | null> {
   const byAnchor = await prisma.paymentCommitment.findFirst({
-    where: { userId, anchorTransactionId: transactionId },
+    where: { userId, anchorTransactionId: transactionId, status: { not: "trashed" } },
     include: { installments: true },
   });
   if (byAnchor) return byAnchor;
 
   const installment = await prisma.paymentInstallment.findFirst({
-    where: { transactionId, commitment: { userId } },
+    where: { transactionId, commitment: { userId, status: { not: "trashed" } } },
     include: { commitment: { include: { installments: true } } },
   });
   return installment?.commitment ?? null;
@@ -485,6 +487,7 @@ export async function detectCardInstallmentPlans(userId: string): Promise<number
   const transactions = await prisma.transaction.findMany({
     where: {
       date: { gte: dateFrom },
+      trashedAt: null,
       account: { type: "CREDIT", connection: { person: { userId } } },
     },
     include: {
@@ -562,7 +565,8 @@ export async function detectCardInstallmentPlans(userId: string): Promise<number
         where: { id: existingId },
         include: { installments: true },
       });
-      if (!commitment || commitment.status === "cancelled") continue;
+      // Cancelado ou na lixeira: a detecção não recria nem mexe.
+      if (!commitment || commitment.status === "cancelled" || commitment.status === "trashed") continue;
       if (commitment.totalInstallments !== plan.totalInstallments) continue;
 
       let changed = false;
@@ -678,4 +682,84 @@ export async function detectCardInstallmentPlans(userId: string): Promise<number
   }
 
   return created;
+}
+
+export class CommitmentRuleError extends Error {}
+
+export interface StandaloneCommitmentParams {
+  userId: string;
+  title: string;
+  payeeName?: string | null;
+  notes?: string | null;
+  installmentAmount: number;
+  totalInstallments: number;
+  /** Vencimento da 1ª parcela (AAAA-MM-DD). As outras caem no mesmo dia dos meses seguintes. */
+  firstDueDate: string;
+}
+
+/**
+ * Compromisso avulso, sem transação de origem (ex.: carnê, empréstimo combinado). Todas as
+ * parcelas começam pendentes; o casamento com o extrato marca as pagas.
+ *
+ * @example await createStandaloneCommitment({ userId, title: "Curso", installmentAmount: 150, totalInstallments: 6, firstDueDate: "2026-12-10" })
+ */
+export async function createStandaloneCommitment(
+  params: StandaloneCommitmentParams,
+): Promise<PaymentCommitmentDTO> {
+  const anchor = new Date(`${params.firstDueDate}T12:00:00.000Z`);
+  const dayOfMonth = anchor.getUTCDate();
+  const installmentAmount = Math.round(params.installmentAmount * 100) / 100;
+  const commitment = await prisma.paymentCommitment.create({
+    data: {
+      userId: params.userId,
+      title: params.title,
+      payeeName: params.payeeName ?? null,
+      notes: params.notes ?? null,
+      totalAmount: Math.round(installmentAmount * params.totalInstallments * 100) / 100,
+      installmentAmount,
+      totalInstallments: params.totalInstallments,
+      dayOfMonth,
+      installments: {
+        create: Array.from({ length: params.totalInstallments }, (_, idx) => ({
+          sequence: idx + 1,
+          dueDate: computeInstallmentDueDate(anchor, idx + 1, dayOfMonth),
+          amount: installmentAmount,
+          status: "pending",
+        })),
+      },
+    },
+    include: { installments: true },
+  });
+  await syncFromCommitment(commitment.id);
+  return serializeCommitment(commitment);
+}
+
+async function findUserCommitment(userId: string, id: string) {
+  const commitment = await prisma.paymentCommitment.findFirst({ where: { id, userId } });
+  if (!commitment) throw new CommitmentRuleError("Compromisso não encontrado.");
+  return commitment;
+}
+
+/**
+ * Lixeira: status "trashed" (a detecção de parcelamentos não recria) e some de Compromissos.
+ * Volta com restoreCommitment em até 30 dias.
+ */
+export async function trashCommitment(userId: string, id: string, now = new Date()): Promise<void> {
+  const commitment = await findUserCommitment(userId, id);
+  if (commitment.status === "trashed") throw new CommitmentRuleError("O compromisso já está na lixeira.");
+  await prisma.paymentCommitment.update({
+    where: { id },
+    data: { status: "trashed", statusBeforeTrash: commitment.status, trashedAt: now },
+  });
+  await syncFromCommitment(id);
+}
+
+export async function restoreCommitment(userId: string, id: string): Promise<void> {
+  const commitment = await findUserCommitment(userId, id);
+  if (commitment.status !== "trashed") throw new CommitmentRuleError("O compromisso não está na lixeira.");
+  await prisma.paymentCommitment.update({
+    where: { id },
+    data: { status: commitment.statusBeforeTrash ?? "active", statusBeforeTrash: null, trashedAt: null },
+  });
+  await refreshCommitmentStatus(id);
 }

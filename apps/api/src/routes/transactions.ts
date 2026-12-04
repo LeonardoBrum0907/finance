@@ -179,6 +179,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
 
     const fetched = await prisma.transaction.findMany({
       where: {
+        trashedAt: null,
         date: { gte: dateFrom, lte: dateTo },
         account: {
           connection: {
@@ -306,6 +307,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
     const transaction = await prisma.transaction.findFirst({
       where: {
         id,
+        trashedAt: null,
         account: { connection: { person: { userId } } },
       },
       include: {
@@ -345,6 +347,7 @@ export async function transactionRoutes(app: FastifyInstance): Promise<void> {
     const transaction = await prisma.transaction.findFirst({
       where: {
         id,
+        trashedAt: null,
         account: { connection: { person: { userId: request.user!.sub } } },
       },
     });

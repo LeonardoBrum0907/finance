@@ -10,6 +10,7 @@ import {
   toLocalDateKey,
   todayDateKeyInTimeZone,
   type BillCycleCardItem,
+  type BillCycleInput,
   type BillCycleScheduledItem,
   type BillCyclesResult,
   type ManualBillPaid,
@@ -55,6 +56,18 @@ export async function buildBillCyclesForUser(
   userId: string,
   personId?: string,
 ): Promise<BillCyclesResult | null> {
+  const input = await loadBillCycleInput(userId, personId);
+  return input ? buildBillCycles(input) : null;
+}
+
+/**
+ * Tudo o que o cálculo dos ciclos da fatura precisa (saldo, salário, cartões, previstos).
+ * Separado para a simulação de compra somar itens antes de calcular, sem gravar nada.
+ */
+export async function loadBillCycleInput(
+  userId: string,
+  personId?: string,
+): Promise<BillCycleInput | null> {
   const { paydayDay } = await resolvePaydayCycle(userId, personId);
   const since = new Date();
   since.setUTCMonth(since.getUTCMonth() - HISTORY_MONTHS);
@@ -64,7 +77,7 @@ export async function buildBillCyclesForUser(
     include: {
       connections: {
         include: {
-          accounts: { include: { transactions: { where: { date: { gte: since } } } } },
+          accounts: { include: { transactions: { where: { date: { gte: since }, trashedAt: null } } } },
         },
       },
     },
@@ -144,7 +157,7 @@ export async function buildBillCyclesForUser(
 
   const salary = resolveExpectedSalary(salaryEntries(txs), today);
 
-  return buildBillCycles({
+  return {
     today,
     bankBalance: Math.round(bankBalance * 100) / 100,
     paydayDay,
@@ -163,5 +176,5 @@ export async function buildBillCyclesForUser(
     scheduledCash,
     scheduledCard,
     manualPaidBills: await loadManualPaidBills(cards.map((card) => card.accountId)),
-  });
+  };
 }

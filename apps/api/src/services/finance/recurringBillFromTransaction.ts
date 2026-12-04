@@ -49,7 +49,7 @@ function monthRange(date: Date): { gte: Date; lt: Date } {
 
 async function loadBillableTransaction(userId: string, transactionId: string): Promise<BillableTransaction> {
   const tx = await prisma.transaction.findFirst({
-    where: { id: transactionId, account: { connection: { person: { userId } } } },
+    where: { id: transactionId, trashedAt: null, account: { connection: { person: { userId } } } },
     include: { account: { select: { type: true, connection: { select: { personId: true } } } } },
   });
   if (!tx) throw new TransactionNotFoundForBillError(transactionId);
@@ -62,7 +62,7 @@ async function loadBillableTransaction(userId: string, transactionId: string): P
 /** Total do mês com a mesma descrição na mesma conta: dois planos no mês contam juntos. */
 async function monthTotalForSignature(tx: BillableTransaction, signature: string): Promise<number> {
   const sameMonth = await prisma.transaction.findMany({
-    where: { accountId: tx.accountId, date: monthRange(tx.date) },
+    where: { accountId: tx.accountId, date: monthRange(tx.date), trashedAt: null },
     include: { account: { select: { type: true } } },
   });
   const total = sameMonth

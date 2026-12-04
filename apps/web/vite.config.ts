@@ -13,6 +13,10 @@ export default defineConfig({
         target: process.env.VITE_API_URL ?? "http://localhost:3333",
         changeOrigin: true,
       },
+      // MCP e as rotas do OAuth dele (ver apps/api/src/mcp).
+      "^/(mcp|authorize|token|register|revoke|\\.well-known/oauth-[a-z-]+)": {
+        target: process.env.VITE_API_URL ?? "http://localhost:3333",
+      },
     },
   },
 });
