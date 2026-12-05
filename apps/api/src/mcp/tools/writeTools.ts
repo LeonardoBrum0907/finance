@@ -26,6 +26,7 @@ import { syncConnection } from "../../services/pluggy.js";
 import { runSyncs, syncTargets } from "../domain/syncTargets.js";
 import { issueConfirmation, verifyConfirmation } from "../domain/confirmationCode.js";
 import { externalText } from "../domain/externalText.js";
+import { registerFixedBillWriteTools } from "./fixedBillTools.js";
 import {
   CHANGE,
   confirmationAlreadyUsed,
@@ -129,6 +130,8 @@ async function commitmentSummary(userId: string, commitmentId: string) {
 }
 
 export function registerWriteTools(server: McpServer): void {
+  registerFixedBillWriteTools(server);
+
   // ---------------------------------------------------------------- transações
 
   server.registerTool(

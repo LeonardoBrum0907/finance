@@ -13,6 +13,8 @@ import {
 } from "../services/finance/manualTransactions.js";
 import { SCOPE_READ, SCOPE_WRITE, userIdOf } from "./oauth/provider.js";
 import { SyncTargetError } from "./domain/syncTargets.js";
+import { FixedBillArgsError } from "./domain/fixedBill.js";
+import { RecurringBillNotFoundError } from "../services/finance/recurringBills.js";
 
 export const WRITES_PER_HOUR = 60;
 
@@ -27,6 +29,8 @@ const RULE_ERRORS = [
   BillMonthFormatError,
   InvalidPersonError,
   SyncTargetError,
+  FixedBillArgsError,
+  RecurringBillNotFoundError,
 ];
 
 export const READ = { readOnlyHint: true, openWorldHint: false } as const;

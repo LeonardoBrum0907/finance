@@ -27,6 +27,7 @@ import {
 import { effectiveTransactionCategory } from "../../services/transactionCategory.js";
 import type { FinancialTransaction } from "../../services/finance/types.js";
 import { externalText } from "../domain/externalText.js";
+import { registerFixedBillReadTools } from "./fixedBillTools.js";
 import { PURCHASE_METHODS, withSimulatedPurchase } from "../domain/simulatedPurchase.js";
 import { day, id, McpRuleError, READ, reader, type ToolContext } from "../toolKit.js";
 
@@ -143,6 +144,8 @@ function serializeCycle(cycle: BillCycleSummary) {
 }
 
 export function registerReadTools(server: McpServer): void {
+  registerFixedBillReadTools(server);
+
   server.registerTool(
     "listar_pessoas_e_contas",
     {
